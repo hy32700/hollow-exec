@@ -30,6 +30,8 @@ from bricks_catalog import (  # noqa: E402
     TRAIN_SYNTHETIC_BRICKS,
 )
 from prompt_format import (  # noqa: E402
+    FORBIDDEN_APP_ALIASES,
+    contains_forbidden_app,
     extract_context_from_user_turn,
     validate_decision_against_manifests,
 )
@@ -73,6 +75,9 @@ def validate_split(
     char_lengths: list[int] = []
     confirm_count = 0
     blocked_or_impossible_count = 0
+    forbidden_refused: set[str] = set()
+    vision_coop_count = 0
+    app_policy_count = 0
 
     for idx, rec in enumerate(records, start=1):
         rid = rec.get("id", f"{split_name}#{idx}")
@@ -126,6 +131,14 @@ def validate_split(
             confirm_count += 1
         if meta.get("is_blocked_or_impossible"):
             blocked_or_impossible_count += 1
+        if meta.get("is_vision_coop") or meta.get("category") == "vision_coop":
+            vision_coop_count += 1
+        if meta.get("is_app_policy") or meta.get("category") == "app_policy":
+            app_policy_count += 1
+            if decision_obj["decision"] == "ask_cloud":
+                hit = contains_forbidden_app(decision_obj.get("reason") or "")
+                if hit:
+                    forbidden_refused.add(hit)
 
         for m in manifests:
             bid = m["brick_id"]
@@ -145,6 +158,9 @@ def validate_split(
         "brick_counts": dict(brick_counts),
         "confirm_count": confirm_count,
         "blocked_or_impossible_count": blocked_or_impossible_count,
+        "vision_coop_count": vision_coop_count,
+        "app_policy_count": app_policy_count,
+        "forbidden_refused": sorted(forbidden_refused),
         "avg_chars": round(sum(char_lengths) / max(len(char_lengths), 1), 1),
         "max_chars": max(char_lengths) if char_lengths else 0,
         "prompts_set": set(prompts),
@@ -160,8 +176,8 @@ def main() -> None:
         default=SCRIPT_DIR.parent / "data",
         help="Directory containing train.jsonl and eval.jsonl",
     )
-    parser.add_argument("--expected-train", type=int, default=1320)
-    parser.add_argument("--expected-eval", type=int, default=180)
+    parser.add_argument("--expected-train", type=int, default=1630)
+    parser.add_argument("--expected-eval", type=int, default=230)
     args = parser.parse_args()
 
     train_path = args.data_dir / "train.jsonl"
@@ -225,16 +241,25 @@ def main() -> None:
     if total_syn_covered < 36:
         errors.append(f"Expected >= 36 total distinct synthetic bricks, found {total_syn_covered}")
 
+    # Hard App Policy coverage audit: ALL 7 forbidden apps must be refused in BOTH train & eval
+    all_forbidden = set(FORBIDDEN_APP_ALIASES.keys())
+    missing_forb_train = all_forbidden - set(t_stats["forbidden_refused"])
+    missing_forb_eval = all_forbidden - set(e_stats["forbidden_refused"])
+    if missing_forb_train:
+        errors.append(f"train.jsonl missing ask_cloud refusal coverage for forbidden apps: {sorted(missing_forb_train)}")
+    if missing_forb_eval:
+        errors.append(f"eval.jsonl missing ask_cloud refusal coverage for forbidden apps: {sorted(missing_forb_eval)}")
+
     # Clean quality report
     print("=" * 72)
-    print("HollowExec Qwen3-8B Dataset Quality & Leakage Audit Report")
+    print("HollowExec Qwen3-8B v2 Dataset Quality, Policy & Leakage Audit Report")
     print("=" * 72)
     print(f"Train samples : {t_stats['count']} (avg {t_stats['avg_chars']} chars, max {t_stats['max_chars']} chars)")
     print(f"Eval  samples : {e_stats['count']} (avg {e_stats['avg_chars']} chars, max {e_stats['max_chars']} chars)")
     print(f"Total samples : {t_stats['count'] + e_stats['count']}")
     print("-" * 72)
     print("Category Distribution:")
-    for cat in ["multi_step", "unseen_brick", "error_recovery", "risk_safety"]:
+    for cat in ["multi_step", "unseen_brick", "error_recovery", "risk_safety", "vision_coop", "app_policy"]:
         tc = t_stats["categories"].get(cat, 0)
         ec = e_stats["categories"].get(cat, 0)
         tot = tc + ec
@@ -247,13 +272,16 @@ def main() -> None:
         ec = e_stats["decisions"].get(dec, 0)
         print(f"  - {dec:16s}: train={tc:4d} | eval={ec:3d}")
     print("-" * 72)
-    print("Brick Split & Leakage Audit:")
+    print("Brick Split, Policy & Leakage Audit:")
     print(f"  - Core bricks present              : {len(core_ids & train_loaded)}/{len(core_ids)} in train, {len(core_ids & eval_loaded)}/{len(core_ids)} in eval")
     print(f"  - Train-only synthetic bricks      : {len(train_syn_covered)}/{len(train_syn_ids)}")
     print(f"  - Eval-only unseen bricks          : {len(eval_unseen_covered)}/{len(eval_unseen_ids)}")
     print(f"  - Total distinct synthetic bricks  : {total_syn_covered}")
     print(f"  - Unseen-brick leakage into train  : {len(leaked_in_train_manifests) + len(train_full_text_leaks)} (0.0% leakage)")
     print(f"  - Cross-split duplicate prompts    : {len(cross_dups)}")
+    print(f"  - Forbidden apps refused (train)   : {len(t_stats['forbidden_refused'])}/7 {t_stats['forbidden_refused']}")
+    print(f"  - Forbidden apps refused (eval)    : {len(e_stats['forbidden_refused'])}/7 {e_stats['forbidden_refused']}")
+    print(f"  - Eval vision_coop / app_policy    : {e_stats['vision_coop_count']} / {e_stats['app_policy_count']}")
     print(f"  - Eval confirm-gate cases          : {e_stats['confirm_count']}")
     print(f"  - Eval blocked/impossible cases    : {e_stats['blocked_or_impossible_count']}")
     print("=" * 72)

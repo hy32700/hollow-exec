@@ -26,10 +26,14 @@ workspace/dropoff/*
 !workspace/dropoff/.gitkeep
 workspace/logs/*
 !workspace/logs/.gitkeep
+workspace/logs/vision/
 workspace/outputs/*
 !workspace/outputs/.gitkeep
 
-# Local machine overrides, credentials, and personal helper scripts
+# Local machine overrides, credentials, relay secrets, and personal helper scripts
+relay.local.json
+relay/.env
+relay/config.local.json
 plugins/mcp_bridge/servers.local.json
 plugins/workbuddy/config.json
 plugins/workbuddy/config.local.json
@@ -37,6 +41,11 @@ scripts/login_workbuddy_cli.bat
 scripts/move_pagefile_to_f.ps1
 scripts/move_pagefile_to_f_admin.bat
 training/benchmark/results.local.json
+
+# Large vision training datasets, extracted icon assets, and Colab upload zips
+training/vision/assets/
+training/vision/data/
+training/vision/*.zip
 
 # OS / IDE clutter
 .DS_Store

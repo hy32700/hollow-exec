@@ -39,7 +39,9 @@ EXECUTOR_SYSTEM_PROMPT = """你是 HollowExec 本地空心执行器（基于 Qwe
 _THINK_TAG_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 _CODE_FENCE_RE = re.compile(r"```(?:json|JSON)?\s*\n(.*?)```", re.DOTALL)
 _URL_RE = re.compile(r"https?://[^\s'\"<>）)]+")
-_WIN_PATH_RE = re.compile(r"(?:[A-Za-z]:\\[^\s'\"<>，。；）)]+|workspace[/\\][^\s'\"<>，。；）)]+)")
+_WIN_PATH_RE = re.compile(
+    r"(?:[A-Za-z]:[\\/](?:[^\s'\"<>，。；）)\u4e00-\u9fff]+(?:[ ]+[^\r\n'\"<>，。；）)\u4e00-\u9fff]*?[\\/])*[^\s'\"<>，。；）)\u4e00-\u9fff]*)|workspace[/\\][^\s'\"<>，。；）)]+)"
+)
 
 
 def extract_json_object(raw_text: str) -> dict[str, Any]:

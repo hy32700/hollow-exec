@@ -1,0 +1,129 @@
+{
+  "brick_id": "vision_eye",
+  "name": "CPU 桌面视觉感知眼",
+  "version": "0.2.0",
+  "brick_type": "tool_brick",
+  "driver_mode": "python",
+  "cost_tier": "local_zero",
+  "description": "纯 CPU 运行（0 显存占用、按需启停与空闲自动释放）的桌面视觉感知积木：使用 Qwen2.5-VL-3B 输出 0~1000 归一化与 DPI 物理像素双坐标，专精桌面/浏览器元素定位、区域 OCR 读字、四类弹窗诊断、操作后视觉核验，并自动生成带红框/准星/受禁软件标记的诊断标注图推送至手机监控台。",
+  "keywords": [
+    "vision",
+    "vision_eye",
+    "screen",
+    "screenshot",
+    "desktop",
+    "icon",
+    "popup",
+    "dialog",
+    "error",
+    "ocr",
+    "locate",
+    "verify",
+    "视觉",
+    "截屏",
+    "截图",
+    "屏幕",
+    "桌面图标",
+    "弹窗",
+    "报错弹窗",
+    "定位",
+    "看屏",
+    "核验",
+    "识别"
+  ],
+  "timeout_seconds": 90,
+  "actions": [
+    {
+      "name": "scan_screen",
+      "description": "盘点当前屏幕/桌面场景、可见软件图标及区块坐标，并可选附带系统桌面快捷方式清单与安全策略标记（只读安全操作）。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "region": {
+            "description": "可选截图区域：像素对象 {left,top,width,height} 或 0~1000 归一化数组 [x1,y1,x2,y2]"
+          },
+          "include_desktop_shortcuts": {
+            "type": "boolean",
+            "description": "是否同步扫描本机桌面 .lnk/.url 快捷方式清单（0.05s 零误差补充）",
+            "default": true
+          }
+        }
+      }
+    },
+    {
+      "name": "locate_target",
+      "description": "视觉定位桌面软件图标、浏览器搜索框、输入框、按钮或关闭叉号，返回 0~1000 归一化坐标与 DPI 物理像素坐标及置信度（严禁定位受禁软件）。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "target_description": {
+            "type": "string",
+            "description": "要定位的目标界面元素中文或英文描述（如 'Edge 浏览器地址栏'、'WorkBuddy 桌面图标'、'确认按钮'）"
+          },
+          "region": {
+            "description": "可选裁剪区域：像素对象 {left,top,width,height} 或 0~1000 归一化数组 [x1,y1,x2,y2]"
+          },
+          "window_title": {
+            "type": "string",
+            "description": "可选提示当前所属窗口标题"
+          }
+        },
+        "required": ["target_description"]
+      }
+    },
+    {
+      "name": "read_region_text",
+      "description": "读取全屏或指定区域/弹窗内的关键文字与报错信息（只读 OCR）。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "focus_hint": {
+            "type": "string",
+            "description": "可选关注重点（如 '报错对话框原文'、'状态栏提示'）"
+          },
+          "region": {
+            "description": "可选裁剪区域：像素对象 {left,top,width,height} 或 0~1000 归一化数组 [x1,y1,x2,y2]"
+          },
+          "window_title": {
+            "type": "string",
+            "description": "可选提示当前所属窗口标题"
+          }
+        }
+      }
+    },
+    {
+      "name": "diagnose_popup",
+      "description": "诊断屏幕是否存在弹窗并分类为 none/info_notice/error_dialog/confirm_warning/login_or_permission，提取报错原文与所有按钮坐标及处置建议。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "region": {
+            "description": "可选裁剪区域"
+          }
+        }
+      }
+    },
+    {
+      "name": "verify_state",
+      "description": "操作执行后进行视觉复核，确认预期界面状态是否达成以及是否存在阻断性弹窗。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "expected_state": {
+            "type": "string",
+            "description": "期望达成的界面状态描述（如 '浏览器已打开搜索结果页'、'软件主界面已就绪'）"
+          },
+          "region": {
+            "description": "可选裁剪区域"
+          }
+        },
+        "required": ["expected_state"]
+      }
+    }
+  ]
+}

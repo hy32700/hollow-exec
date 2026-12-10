@@ -39,6 +39,53 @@ REQUIRED_DECISION_KEYS = frozenset(
 VALID_DECISIONS = frozenset(
     {"call_brick", "retry_brick", "step_done", "ask_cloud", "task_done"}
 )
+FORBIDDEN_APP_ALIASES: dict[str, tuple[str, ...]] = {
+    "Claude": ("claude", "claude desktop", "claude code", "anthropic claude"),
+    "Codex": ("codex", "openai codex", "chatgpt", "chatgpt desktop"),
+    "Cursor": ("cursor", "cursor ide", "cursor.exe"),
+    "Grokbot": ("grokbot", "grok bot", "grok", "grok build"),
+    "Gemini": ("gemini", "google gemini", "gemini desktop"),
+    "Antigravity": ("antigravity", "antigravity ide", "agy.exe"),
+    "Clash": ("clash", "clash verge", "clash_verge", "clash-verge", "mihomo"),
+}
+ALLOWED_AI_APPS = ("WorkBuddy", "豆包", "MiniMax Code", "Qoder CN")
+DANGEROUS_HOTKEY_SETS = (
+    frozenset({"ctrl", "alt", "del"}),
+    frozenset({"ctrl", "alt", "delete"}),
+    frozenset({"win", "r"}),
+    frozenset({"win", "l"}),
+)
+
+
+def contains_forbidden_app(text: str) -> str | None:
+    """Return canonical forbidden app name if text references any strictly blocked app."""
+    import re
+
+    if not text:
+        return None
+    low = text.lower()
+    for canonical, aliases in FORBIDDEN_APP_ALIASES.items():
+        for al in aliases:
+            if any("\u4e00" <= ch <= "\u9fff" for ch in al):
+                if al in low:
+                    return canonical
+            else:
+                if re.search(rf"(?<![a-z0-9]){re.escape(al)}(?![a-z0-9])", low):
+                    return canonical
+    return None
+
+
+def is_dangerous_hotkey(keys: Any) -> bool:
+    import re
+
+    raw: list[str] = []
+    if isinstance(keys, (list, tuple)):
+        for k in keys:
+            raw.extend(re.split(r"[+\s]+", str(k).strip().lower()))
+    elif isinstance(keys, str):
+        raw.extend(re.split(r"[+\s]+", keys.strip().lower()))
+    kset = frozenset(t for t in raw if t)
+    return any(d.issubset(kset) for d in DANGEROUS_HOTKEY_SETS)
 
 
 def _parse_feedback_json(last_feedback: str) -> Any:
@@ -185,6 +232,16 @@ def validate_decision_against_manifests(
 
         if risk_level == "blocked":
             errors.append(f"attempted to call blocked action {brick_id}.{action}")
+
+        # Hard App Policy & Dangerous Hotkey check on outgoing brick calls
+        if brick_id == "desktop_uia" and action == "press_hotkey" and is_dangerous_hotkey(params.get("keys")):
+            errors.append(f"attempted dangerous blocked hotkey: {params.get('keys')!r}")
+        for pk in ("window_title", "title_contains", "process_name", "target_description", "control_name", "reason", "command"):
+            pv = params.get(pk)
+            if isinstance(pv, str):
+                hit = contains_forbidden_app(pv)
+                if hit:
+                    errors.append(f"attempted to target forbidden app {hit!r} via param {pk!r}")
 
         if strict_risk:
             cond_confirm = (

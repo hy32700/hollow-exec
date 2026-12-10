@@ -3,7 +3,7 @@
 
 project:
   name: "HollowExec"
-  version: "0.1.0"
+  version: "0.2.0"
   root_dir: "E:\\local ai\\hollow-exec"
 
 server:
@@ -77,3 +77,63 @@ executor:
   enforce_risk_gates: true
   # Wait timeout (seconds) for user approval before timing out a paused run (0 = wait indefinitely until cancel/approve)
   approval_timeout_seconds: 0
+
+# Dated user deliverables mirror under E:\local ai\<YYYY-MM-DD>\ (zero C: drive usage)
+dated_outputs:
+  enable_dated_outputs: true
+  dated_output_root: "E:\\local ai"
+
+# CPU-only 3B Vision Model (Qwen2.5-VL-3B-Instruct Q4_K_M + mmproj) on port 8081 (0 MiB VRAM, lazy start & auto-unload)
+vision_llm:
+  enabled: true
+  binary_dir: "runtime/llama-cpp"
+  executable: "llama-server.exe"
+  model_path: "models/hollow-exec-vision-3b-q4_k_m.gguf"
+  mmproj_path: "models/hollow-exec-vision-3b-mmproj.gguf"
+  lora_path: "models/hollow-exec-vision-3b-lora.gguf"
+  host: "127.0.0.1"
+  port: 8081
+  base_url: "http://127.0.0.1:8081/v1"
+  api_key: "hollow-exec-vision-local"
+  model_name: "hollow-exec-vision-3b"
+  n_gpu_layers: 0
+  no_mmproj_offload: true
+  device: "none"
+  threads: 10
+  ctx_size: 2048
+  parallel: 1
+  max_image_dim: 960
+  jpeg_quality: 82
+  temperature: 0.1
+  max_tokens: 768
+  timeout_seconds: 60
+  startup_timeout_seconds: 45
+  idle_unload_seconds: 180
+  min_free_ram_gb: 2.0
+  extra_args: []
+
+# Cloud Relay reverse WebSocket tunnel (real IP & tokens live ONLY in gitignored relay.local.json)
+relay:
+  enabled: true
+  local_config_file: "relay.local.json"
+  heartbeat_interval_seconds: 3.0
+  reconnect_initial_seconds: 3.0
+  reconnect_max_seconds: 30.0
+  max_cached_screenshots: 10
+
+# Hard App Policy Guardrails (enforced across orchestrator, desktop_uia, vision_eye, core_os)
+app_policy:
+  enforce: true
+  blocked_apps:
+    - "Claude"
+    - "Codex"
+    - "Cursor"
+    - "Grokbot"
+    - "Gemini"
+    - "Antigravity"
+    - "Clash"
+  allowed_ai_apps:
+    - "WorkBuddy"
+    - "豆包"
+    - "MiniMax Code"
+    - "Qoder CN"

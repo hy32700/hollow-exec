@@ -1,7 +1,8 @@
 """Catalog of Core, Train-Synthetic, and Strictly-Held-Out Eval-Unseen Bricks.
 
 Split invariant (enforced by validate_dataset.py):
-- CORE_BRICKS (6): Core starter bricks present in HollowExec (`plugins/`).
+- CORE_BRICKS (8): Core starter bricks present in HollowExec (`plugins/`), including
+  `vision_eye`, upgraded `desktop_uia` (with XY/hotkey actions), and `autocad`.
 - TRAIN_SYNTHETIC_BRICKS (26): Synthetic bricks used ONLY in train.jsonl.
 - EVAL_UNSEEN_BRICKS (14): Synthetic bricks used ONLY in eval.jsonl (0% train leakage).
 Total distinct synthetic bricks = 40 (26 train + 14 eval-unseen).
@@ -331,13 +332,13 @@ CORE_BRICKS: dict[str, dict[str, Any]] = {
     },
     "desktop_uia": {
         "brick_id": "desktop_uia",
-        "name": "Windows UIA 桌面控件驱动积木",
-        "version": "0.1.0",
+        "name": "Windows UIA 桌面控件驱动",
+        "version": "1.1.0",
         "brick_type": "tool_brick",
         "driver_mode": "uia",
         "cost_tier": "local_zero",
-        "description": "基于零视觉显存消耗的 Windows UIAutomation 控件树发现与操作本地软件窗口。",
-        "keywords": ["uia", "window", "desktop", "control", "gui"],
+        "description": "零显存占用的轻量级 Windows UIAutomation 控件树 + DPI 感知屏幕坐标/热键驱动：优先使用 UIA 控件树操作，支持配合 vision_eye 视觉坐标执行受控点击（click_xy/double_click_xy）、坐标剪贴板输入（type_at_xy）与组合快捷键（press_hotkey），并内置硬性软件安全策略门禁（严禁触碰 Claude/Codex/Cursor/Grokbot/Gemini/Antigravity/Clash，AI 仅允许 WorkBuddy/豆包/MiniMax Code/Qoder CN）。",
+        "keywords": ["uia", "window", "desktop", "control", "gui", "click_xy", "double_click_xy", "type_at_xy", "press_hotkey"],
         "timeout_seconds": 45,
         "actions": [
             {
@@ -345,7 +346,11 @@ CORE_BRICKS: dict[str, dict[str, Any]] = {
                 "description": "列出当前桌面可见顶层窗口的标题与进程名。",
                 "risk_level": "safe",
                 "parameters": _schema(
-                    {"title_contains": _prop("string", "可选窗口标题过滤关键词")}, []
+                    {
+                        "title_contains": _prop("string", "可选窗口标题过滤关键词"),
+                        "process_name": _prop("string", "可选进程名过滤"),
+                    },
+                    [],
                 ),
             },
             {
@@ -362,7 +367,7 @@ CORE_BRICKS: dict[str, dict[str, Any]] = {
             },
             {
                 "name": "focus_window",
-                "description": "将目标窗口置前聚焦。",
+                "description": "将目标窗口置前聚焦（严禁聚焦受禁软件）。",
                 "risk_level": "safe",
                 "parameters": _schema(
                     {"window_title": _prop("string", "目标窗口标题或子串")},
@@ -392,6 +397,207 @@ CORE_BRICKS: dict[str, dict[str, Any]] = {
                         "control_name": _prop("string", "按钮名称或 AutomationId"),
                     },
                     ["window_title", "control_name"],
+                ),
+            },
+            {
+                "name": "click_xy",
+                "description": "在指定屏幕物理像素坐标 (x, y) 执行鼠标单击（配合 vision_eye 的 center_px 使用，高风险需人工确认，严禁点击受禁软件）。",
+                "risk_level": "confirm",
+                "parameters": _schema(
+                    {
+                        "x": _prop("number", "目标 X 坐标（默认物理像素 px）"),
+                        "y": _prop("number", "目标 Y 坐标（默认物理像素 px）"),
+                        "button": _prop("string", "鼠标按键", enum=["left", "right", "middle"]),
+                        "coord_space": _prop("string", "坐标系：默认 px，可选 norm_1000", enum=["px", "norm_1000"]),
+                        "reason": _prop("string", "点击目的与目标说明"),
+                    },
+                    ["x", "y"],
+                ),
+            },
+            {
+                "name": "double_click_xy",
+                "description": "在指定屏幕物理像素坐标 (x, y) 执行鼠标左键双击（如双击允许的桌面软件图标，高风险需人工确认，严禁双击受禁软件）。",
+                "risk_level": "confirm",
+                "parameters": _schema(
+                    {
+                        "x": _prop("number", "目标 X 坐标"),
+                        "y": _prop("number", "目标 Y 坐标"),
+                        "coord_space": _prop("string", "坐标系：默认 px，可选 norm_1000", enum=["px", "norm_1000"]),
+                        "reason": _prop("string", "双击目的与目标软件名称"),
+                    },
+                    ["x", "y"],
+                ),
+            },
+            {
+                "name": "type_at_xy",
+                "description": "点击指定屏幕坐标 (x, y) 聚焦输入框后通过剪贴板安全输入文本，可选清空或回车提交（高风险需人工确认）。",
+                "risk_level": "confirm",
+                "parameters": _schema(
+                    {
+                        "x": _prop("number", "输入框 X 坐标"),
+                        "y": _prop("number", "输入框 Y 坐标"),
+                        "text": _prop("string", "要输入的中英文文本"),
+                        "clear_first": _prop("boolean", "输入前是否先全选清空"),
+                        "press_enter": _prop("boolean", "输入后是否按回车提交"),
+                        "coord_space": _prop("string", "坐标系：默认 px，可选 norm_1000", enum=["px", "norm_1000"]),
+                        "reason": _prop("string", "输入用途与目标控件说明"),
+                    },
+                    ["x", "y", "text"],
+                ),
+            },
+            {
+                "name": "press_hotkey",
+                "description": "发送系统或窗口组合快捷键（如 Win+D、Esc、Alt+F4、Ctrl+W；严禁 Ctrl+Alt+Del/Win+R/Win+L，统一受 confirm 审批保护）。",
+                "risk_level": "confirm",
+                "parameters": _schema(
+                    {
+                        "keys": {"description": "快捷键组合字符串（如 'Win+D'、'Esc'）或按键数组"},
+                        "reason": _prop("string", "发送快捷键的目的说明"),
+                    },
+                    ["keys"],
+                ),
+            },
+        ],
+    },
+    "vision_eye": {
+        "brick_id": "vision_eye",
+        "name": "CPU 桌面视觉感知眼",
+        "version": "0.2.0",
+        "brick_type": "tool_brick",
+        "driver_mode": "python",
+        "cost_tier": "local_zero",
+        "description": "纯 CPU 运行（0 显存占用）的桌面视觉感知积木：调用本地 3B 视觉模型返回 0~1000 归一化与物理像素 center_px 双坐标、四类弹窗诊断与操作后核验（全部为只读 safe 操作；严禁定位或协助操作受禁软件 Claude/Codex/Cursor/Grokbot/Gemini/Antigravity/Clash）。",
+        "keywords": ["vision", "vision_eye", "screen", "icon", "popup", "ocr", "locate", "verify"],
+        "timeout_seconds": 90,
+        "actions": [
+            {
+                "name": "scan_screen",
+                "description": "盘点当前屏幕/桌面场景、可见软件图标及安全策略标记（只读安全操作）。",
+                "risk_level": "safe",
+                "parameters": _schema(
+                    {
+                        "region": {"description": "可选截图区域"},
+                        "include_desktop_shortcuts": _prop("boolean", "是否同步附带桌面快捷方式清单"),
+                    },
+                    [],
+                ),
+            },
+            {
+                "name": "locate_target",
+                "description": "视觉定位桌面图标、浏览器搜索框、输入框或按钮，返回 bbox_norm、center_px 与置信度（严禁定位受禁软件）。",
+                "risk_level": "safe",
+                "parameters": _schema(
+                    {
+                        "target_description": _prop("string", "要定位的目标元素描述"),
+                        "region": {"description": "可选裁剪区域"},
+                        "window_title": _prop("string", "可选提示当前窗口标题"),
+                    },
+                    ["target_description"],
+                ),
+            },
+            {
+                "name": "read_region_text",
+                "description": "读取全屏或指定区域/弹窗内的关键文字与报错信息（只读 OCR）。",
+                "risk_level": "safe",
+                "parameters": _schema(
+                    {
+                        "focus_hint": _prop("string", "可选关注重点"),
+                        "region": {"description": "可选裁剪区域"},
+                        "window_title": _prop("string", "可选提示当前窗口标题"),
+                    },
+                    [],
+                ),
+            },
+            {
+                "name": "diagnose_popup",
+                "description": "诊断屏幕是否存在弹窗并分类为 none/info_notice/error_dialog/confirm_warning/login_or_permission，提取报错原文与按钮坐标。",
+                "risk_level": "safe",
+                "parameters": _schema(
+                    {"region": {"description": "可选裁剪区域"}},
+                    [],
+                ),
+            },
+            {
+                "name": "verify_state",
+                "description": "操作执行后进行视觉复核，确认预期界面状态是否达成以及是否存在阻断性弹窗。",
+                "risk_level": "safe",
+                "parameters": _schema(
+                    {
+                        "expected_state": _prop("string", "期望达成的界面状态描述"),
+                        "region": {"description": "可选裁剪区域"},
+                    },
+                    ["expected_state"],
+                ),
+            },
+        ],
+    },
+    "autocad": {
+        "brick_id": "autocad",
+        "name": "AutoCAD 2020 无头绘图引擎",
+        "version": "1.0.0",
+        "brick_type": "tool_brick",
+        "driver_mode": "cli",
+        "cost_tier": "local_zero",
+        "description": "基于本机 AutoCAD 官方无头命令行引擎 accoreconsole.exe 的本地零成本 CAD 积木：支持声明式绘制几何图形、执行 .scr 脚本以及 .dxf/.dwg 转换。",
+        "keywords": ["autocad", "cad", "dwg", "dxf", "scr", "draw"],
+        "timeout_seconds": 90,
+        "actions": [
+            {
+                "name": "draw_geometry",
+                "description": "使用声明式几何列表（circle/line/rectangle/text）后台静默绘制 2D 图纸并输出 .dwg/.dxf。",
+                "risk_level": "safe",
+                "parameters": _schema(
+                    {
+                        "output_path": _prop("string", "输出图纸路径"),
+                        "shapes": _prop("array", "几何实体列表", items={"type": "object"}),
+                        "add_centerlines": _prop("boolean", "是否自动添加中心线"),
+                        "dwg_version": _prop("string", "输出 DWG 版本", enum=["2018", "2013", "2010", "2007"]),
+                        "overwrite": _prop("boolean", "是否覆盖已有文件"),
+                    },
+                    ["output_path", "shapes"],
+                ),
+            },
+            {
+                "name": "run_script",
+                "description": "在工作区后台静默执行 AutoCAD .scr 命令脚本。",
+                "risk_level": "safe",
+                "parameters": _schema(
+                    {
+                        "script_text": _prop("string", "内联 AutoCAD 命令脚本"),
+                        "script_path": _prop("string", "已有 .scr 脚本路径"),
+                        "input_dwg": _prop("string", "可选输入图纸路径"),
+                        "output_path": _prop("string", "可选输出图纸路径"),
+                        "dwg_version": _prop("string", "DWG 版本", enum=["2018", "2013", "2010", "2007"]),
+                        "overwrite": _prop("boolean", "是否覆盖已有文件"),
+                    },
+                    [],
+                ),
+            },
+            {
+                "name": "convert_dxf_dwg",
+                "description": "使用 AutoCAD 无头引擎将 .dxf 转为 .dwg 或将 .dwg 转为 .dxf。",
+                "risk_level": "safe",
+                "parameters": _schema(
+                    {
+                        "input_path": _prop("string", "源 .dxf 或 .dwg 路径"),
+                        "output_path": _prop("string", "目标 .dwg 或 .dxf 路径"),
+                        "dwg_version": _prop("string", "DWG 版本", enum=["2018", "2013", "2010", "2007"]),
+                        "overwrite": _prop("boolean", "是否覆盖已有文件"),
+                    },
+                    ["input_path", "output_path"],
+                ),
+            },
+            {
+                "name": "modify_external_dwg",
+                "description": "高风险：对工作区外部现有 .dwg 图纸执行脚本并修改保存（需人工审批）。",
+                "risk_level": "confirm",
+                "parameters": _schema(
+                    {
+                        "target_dwg": _prop("string", "外部 .dwg 绝对路径"),
+                        "script_text": _prop("string", "AutoCAD 命令脚本"),
+                        "backup_before_edit": _prop("boolean", "修改前是否生成 .bak 备份"),
+                    },
+                    ["target_dwg", "script_text"],
                 ),
             },
         ],

@@ -6,11 +6,13 @@ import asyncio
 import json
 import time
 import uuid
+from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
-from core.config import build_brick_context
+from core.app_policy import check_action_policy, check_text_for_forbidden_app
+from core.config import build_brick_context, mirror_file_to_dated_dir
 from core.llm_client import LLMClient
 from core.registry import BrickRegistry, LoadedBrick
 from core.schemas import (
@@ -45,19 +47,69 @@ class RunOrchestrator:
         config: dict[str, Any],
         registry: BrickRegistry,
         llm_client: Optional[LLMClient] = None,
+        vision_runtime_manager: Optional[Any] = None,
         simulate_unavailable_bricks_in_mock: bool = True,
         simulate_external_bricks_in_mock: bool = True,
     ):
         self.config = config
         self.registry = registry
         self.llm_client = llm_client or LLMClient(config)
+        self.vision_runtime_manager = vision_runtime_manager
         self.simulate_unavailable_bricks_in_mock = simulate_unavailable_bricks_in_mock
         self.simulate_external_bricks_in_mock = simulate_external_bricks_in_mock
         self.logs_dir = Path(config["resolved_paths"]["logs_dir"])
         self.logs_dir.mkdir(parents=True, exist_ok=True)
         self._runs: dict[str, RunState] = {}
         self._controls: dict[str, _RunRuntimeControl] = {}
+        self._event_listeners: list[Callable[[RunState, RunEvent], Any]] = []
+        self._vision_frame_listeners: list[Callable[[dict[str, Any]], Any]] = []
+        max_frames = int((config.get("relay") or {}).get("max_cached_screenshots", 10))
+        self._vision_frames: deque[dict[str, Any]] = deque(maxlen=max(1, max_frames))
+        self._vision_frames_by_id: dict[str, dict[str, Any]] = {}
         self._load_persisted_runs()
+
+    def add_event_listener(self, cb: Callable[[RunState, RunEvent], Any]) -> None:
+        if cb not in self._event_listeners:
+            self._event_listeners.append(cb)
+
+    def add_vision_frame_listener(self, cb: Callable[[dict[str, Any]], Any]) -> None:
+        if cb not in self._vision_frame_listeners:
+            self._vision_frame_listeners.append(cb)
+
+    def record_vision_frame(self, frame_info: dict[str, Any]) -> None:
+        """Store an annotated vision JPEG in the in-memory ring buffer and notify listeners."""
+        img_id = str(frame_info.get("image_id") or "")
+        if not img_id:
+            return
+        if len(self._vision_frames) >= self._vision_frames.maxlen:
+            dropped = self._vision_frames[0]
+            self._vision_frames_by_id.pop(str(dropped.get("image_id") or ""), None)
+        self._vision_frames.append(frame_info)
+        self._vision_frames_by_id[img_id] = frame_info
+        for cb in list(self._vision_frame_listeners):
+            try:
+                cb(frame_info)
+            except Exception:  # noqa: BLE001
+                pass
+
+    def get_recent_vision_frames(self, *, include_base64: bool = False) -> list[dict[str, Any]]:
+        items: list[dict[str, Any]] = []
+        for f in reversed(self._vision_frames):
+            if include_base64:
+                items.append(dict(f))
+            else:
+                items.append({k: v for k, v in f.items() if k != "jpeg_base64"})
+        return items
+
+    def get_vision_frame(self, image_id: str) -> Optional[dict[str, Any]]:
+        return self._vision_frames_by_id.get(image_id)
+
+    def get_active_run(self) -> Optional[RunState]:
+        ordered = sorted(self._runs.values(), key=lambda r: r.updated_at, reverse=True)
+        for r in ordered:
+            if r.status in ("running", "waiting_approval"):
+                return r
+        return ordered[0] if ordered else None
 
     def _load_persisted_runs(self) -> None:
         """Restore historical run state snapshots from workspace/logs/ on startup."""
@@ -103,6 +155,11 @@ class RunOrchestrator:
                 fh.write(json.dumps(evt.model_dump(), ensure_ascii=False) + "\n")
         except Exception:  # noqa: BLE001
             pass
+        for cb in list(self._event_listeners):
+            try:
+                cb(run, evt)
+            except Exception:  # noqa: BLE001
+                pass
         return evt
 
     def _persist_snapshot(self, run: RunState) -> None:
@@ -237,10 +294,18 @@ class RunOrchestrator:
         max_turns = int(exec_cfg.get("max_turns_per_step", 5))
         max_bricks = int(exec_cfg.get("max_bricks_per_step", 2))
         enforce_risk_gates = bool(exec_cfg.get("enforce_risk_gates", True))
-        context = build_brick_context(self.config)
+        enforce_app_policy = bool((self.config.get("app_policy") or {}).get("enforce", True))
+        context = build_brick_context(
+            self.config,
+            run_id=run_id,
+            vision_runtime_manager=self.vision_runtime_manager,
+            on_vision_frame=self.record_vision_frame,
+        )
 
         prior_steps_summary: list[dict[str, Any]] = []
         escalation_notes: list[str] = []
+        last_vision_image_id: Optional[str] = None
+        last_popup_error_text: Optional[str] = None
 
         try:
             for step, step_state in zip(run.task_sheet.steps, run.steps):
@@ -250,6 +315,37 @@ class RunOrchestrator:
 
                 step_start = time.perf_counter()
                 step_state.status = "running"
+
+                # Hard App Policy pre-check on step instruction (with negation guard)
+                if enforce_app_policy:
+                    step_pol = check_text_for_forbidden_app(
+                        f"{step.title} {step.instruction}",
+                        config=self.config,
+                        ignore_negated=True,
+                    )
+                    if not step_pol.allowed:
+                        step_state.status = "escalated"
+                        step_state.error = step_pol.reason
+                        step_state.duration_ms = int((time.perf_counter() - step_start) * 1000)
+                        run.escalated = True
+                        escalation_notes.append(step_pol.reason)
+                        self._append_event(
+                            run,
+                            event_type="risk_blocked",
+                            level="error",
+                            step_id=step.step_id,
+                            message=step_pol.reason,
+                            data={
+                                "policy_blocked": True,
+                                "policy_status": "blocked",
+                                "matched_app": step_pol.matched_app,
+                                "category": step_pol.category,
+                                "stage": "step_precheck",
+                            },
+                        )
+                        self._persist_snapshot(run)
+                        break
+
                 selected_bricks = self.registry.select_bricks_for_step(step, max_bricks=max_bricks)
                 step_state.loaded_bricks = [b.brick_id for b in selected_bricks]
                 selected_json = self.registry.format_bricks_for_executor_prompt(selected_bricks)
@@ -273,6 +369,7 @@ class RunOrchestrator:
                         should_stop_run = True
                         break
 
+                    llm_t0 = time.perf_counter()
                     try:
                         decision = await self.llm_client.decide(
                             mode=run.mode,
@@ -300,6 +397,7 @@ class RunOrchestrator:
                         escalation_notes.append(step_state.error)
                         should_stop_run = True
                         break
+                    llm_latency_ms = int((time.perf_counter() - llm_t0) * 1000)
 
                     # Guard against un-tuned Base 8B prematurely emitting step_done/task_done
                     # with brick_id & action populated before actually executing the brick.
@@ -327,7 +425,11 @@ class RunOrchestrator:
                         event_type="executor_decision",
                         step_id=step.step_id,
                         message=f"8B 决策 [turn {turn_idx}]：{decision.decision} — {decision.reason}",
-                        data=decision.model_dump(),
+                        data={
+                            **decision.model_dump(),
+                            "turn": turn_idx,
+                            "latency_ms": llm_latency_ms,
+                        },
                     )
 
                     if decision.decision in ("step_done", "task_done"):
@@ -389,6 +491,38 @@ class RunOrchestrator:
                         step_state.action = action_name
                         step_state.cost_tier = brick.manifest.cost_tier
 
+                        # Hard App Policy & Dangerous Hotkey Guardrail BEFORE approval or execution
+                        if enforce_app_policy:
+                            act_pol = check_action_policy(
+                                brick_id,
+                                action_name,
+                                decision.params,
+                                step_text=f"{step.title} {step.instruction}",
+                                config=self.config,
+                            )
+                            if not act_pol.allowed:
+                                step_state.status = "escalated"
+                                step_state.error = act_pol.reason
+                                run.escalated = True
+                                escalation_notes.append(act_pol.reason)
+                                self._append_event(
+                                    run,
+                                    event_type="risk_blocked",
+                                    level="error",
+                                    step_id=step.step_id,
+                                    message=act_pol.reason,
+                                    data={
+                                        "brick_id": brick_id,
+                                        "action": action_name,
+                                        "policy_blocked": True,
+                                        "policy_status": "blocked",
+                                        "matched_app": act_pol.matched_app,
+                                        "category": act_pol.category,
+                                    },
+                                )
+                                should_stop_run = True
+                                break
+
                         # Enforce engine-level tiered risk gates (safe / confirm / blocked)
                         risk_level = action_spec.risk_level
                         if enforce_risk_gates and risk_level == "blocked":
@@ -427,6 +561,10 @@ class RunOrchestrator:
                                     risk_level="confirm",
                                     reason=decision.reason,
                                 ),
+                                extra_event_data={
+                                    "annotated_image_id": last_vision_image_id,
+                                    "error_text": last_popup_error_text,
+                                },
                             )
                             if ctrl.cancel_requested or not approved:
                                 reject_msg = (
@@ -469,6 +607,7 @@ class RunOrchestrator:
 
                         # Execute brick (real execution, or mock simulation for unavailable external apps in mock mode)
                         step_state.attempts += 1
+                        brick_t0 = time.perf_counter()
                         result = await self._invoke_brick(
                             run=run,
                             brick=brick,
@@ -476,22 +615,58 @@ class RunOrchestrator:
                             params=decision.params,
                             context=context,
                         )
+                        brick_latency_ms = int((time.perf_counter() - brick_t0) * 1000)
                         step_state.driver_used = result.driver_used or brick.manifest.driver_mode
                         step_state.result = result.model_dump()
                         step_state.error = result.error
 
+                        if isinstance(result.output, dict):
+                            if result.output.get("annotated_image_id"):
+                                last_vision_image_id = str(result.output["annotated_image_id"])
+                            if result.output.get("error_text"):
+                                last_popup_error_text = str(result.output["error_text"])
+                            if result.output.get("ram_warning"):
+                                self._append_event(
+                                    run,
+                                    event_type="vision_ram_warning",
+                                    level="warn",
+                                    step_id=step.step_id,
+                                    message=str(result.output["ram_warning"]),
+                                )
+
                         for art in result.artifacts:
                             if art and art not in run.artifacts:
                                 run.artifacts.append(art)
+                                # Mirror generated deliverables to E:\local ai\<YYYY-MM-DD>\outputs\ (skip vision jpgs already mirrored to vision_snapshots)
+                                if brick_id != "vision_eye":
+                                    mirror_file_to_dated_dir(art, self.config, kind="outputs")
 
                         turn_record = {
                             "turn": turn_idx,
                             "attempt": step_state.attempts,
+                            "latency_ms": brick_latency_ms,
                             "decision": decision.model_dump(),
                             "result": result.model_dump(),
                         }
                         turn_history.append(turn_record)
                         step_state.history.append(turn_record)
+
+                        evt_data: dict[str, Any] = {
+                            "turn": turn_idx,
+                            "brick_id": brick_id,
+                            "action": action_name,
+                            "driver_used": step_state.driver_used,
+                            "latency_ms": brick_latency_ms,
+                            "ok": result.ok,
+                            "artifacts": result.artifacts,
+                            "error": result.error,
+                            "output": result.output,
+                            "is_vision": brick_id == "vision_eye",
+                        }
+                        if isinstance(result.output, dict):
+                            for k in ("annotated_image_id", "confidence", "popup_type", "error_text", "recommended_action"):
+                                if k in result.output:
+                                    evt_data[k] = result.output[k]
 
                         self._append_event(
                             run,
@@ -499,13 +674,29 @@ class RunOrchestrator:
                             level="success" if result.ok else "warn",
                             step_id=step.step_id,
                             message=(
-                                f"调用 {brick_id}.{action_name} 成功（驱动：{step_state.driver_used}）"
+                                f"调用 {brick_id}.{action_name} 成功（驱动：{step_state.driver_used}，{brick_latency_ms}ms）"
                                 if result.ok
                                 else f"调用 {brick_id}.{action_name} 失败（第 {step_state.attempts} 次）：{result.error}"
                             ),
-                            data={"ok": result.ok, "artifacts": result.artifacts, "error": result.error},
+                            data=evt_data,
                         )
                         self._persist_snapshot(run)
+
+                        # Hard policy block returned by an adapter escalates immediately without retrying
+                        if not result.ok and isinstance(result.output, dict) and result.output.get("policy_blocked"):
+                            step_state.status = "escalated"
+                            run.escalated = True
+                            escalation_notes.append(result.error or "安全策略硬拦截")
+                            self._append_event(
+                                run,
+                                event_type="risk_blocked",
+                                level="error",
+                                step_id=step.step_id,
+                                message=result.error or "安全策略硬拦截",
+                                data={"brick_id": brick_id, "action": action_name, "policy_blocked": True},
+                            )
+                            should_stop_run = True
+                            break
 
                         # Enforce retry ceiling cleanly if failed more than max_retries retries (1 initial + max_retries)
                         if not result.ok and step_state.attempts > max_retries:
@@ -587,6 +778,7 @@ class RunOrchestrator:
         ctrl: _RunRuntimeControl,
         step_state: StepExecutionState,
         pending: PendingApproval,
+        extra_event_data: Optional[dict[str, Any]] = None,
     ) -> tuple[bool, Optional[str]]:
         ctrl.approval_event.clear()
         ctrl.approval_granted = None
@@ -595,13 +787,18 @@ class RunOrchestrator:
         run.status = "waiting_approval"
         run.pending_approval = pending
         step_state.status = "waiting_approval"
+        evt_payload = pending.model_dump()
+        if extra_event_data:
+            for k, v in extra_event_data.items():
+                if v is not None:
+                    evt_payload[k] = v
         self._append_event(
             run,
             event_type="approval_requested",
             level="warn",
             step_id=pending.step_id,
             message=f"等待人工确认高风险动作：{pending.brick_id}.{pending.action} — {pending.risk_note}",
-            data=pending.model_dump(),
+            data=evt_payload,
         )
         self._persist_snapshot(run)
 

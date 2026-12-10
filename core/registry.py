@@ -211,7 +211,18 @@ class BrickRegistry:
 
         # If the Cloud Brain explicitly named valid brick(s) for this step, trust that exact set
         # instead of padding extra unrelated bricks into the 8GB VRAM context window.
+        # Contract: when a desktop step suggests ONLY ["desktop_uia"] (1 brick) and vision_eye is
+        # installed, auto-pair "vision_eye" as the 2nd brick inside the 2-brick context budget.
         if all_suggested_found and selected:
+            if (
+                len(selected) == 1
+                and selected[0].brick_id == "desktop_uia"
+                and max_bricks >= 2
+                and "vision_eye" in self._bricks
+                and "vision_eye" not in selected_ids
+            ):
+                selected.append(self._bricks["vision_eye"])
+                selected_ids.add("vision_eye")
             return selected[: max(max_bricks, min(len(selected), 3))]
 
         # Cap if suggested list itself was huge, but keep up to max(max_bricks, 3)

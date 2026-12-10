@@ -1,11 +1,11 @@
 {
   "brick_id": "desktop_uia",
   "name": "Windows UIA 桌面控件驱动",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "brick_type": "tool_brick",
   "driver_mode": "uia",
   "cost_tier": "local_zero",
-  "description": "零显存占用的轻量级 Windows UIAutomation 控件树驱动：不依赖视觉大模型截图，优先使用 uiautomation/pywinauto 并内置零依赖 Windows PowerShell .NET System.Windows.Automation 兜底，支持窗口枚举、控件树检查、聚焦、文本框输入与受控点击。",
+  "description": "零显存占用的轻量级 Windows UIAutomation 控件树 + DPI 感知屏幕坐标/热键驱动：优先使用 UIA 控件树操作，支持配合 vision_eye 视觉坐标执行受控点击（click_xy/double_click_xy）、坐标剪贴板输入（type_at_xy）与组合快捷键（press_hotkey），并内置硬性软件安全策略门禁。",
   "keywords": [
     "desktop",
     "window",
@@ -15,6 +15,11 @@
     "control",
     "button",
     "click",
+    "click_xy",
+    "double_click_xy",
+    "type_at_xy",
+    "hotkey",
+    "press_hotkey",
     "focus",
     "text",
     "windows",
@@ -23,6 +28,10 @@
     "控件",
     "按钮",
     "点击",
+    "双击",
+    "坐标",
+    "快捷键",
+    "热键",
     "聚焦",
     "输入",
     "界面"
@@ -197,6 +206,128 @@
             "default": false
           }
         }
+      }
+    },
+    {
+      "name": "click_xy",
+      "description": "在指定屏幕物理像素坐标 (x, y) 执行鼠标单击（配合 vision_eye 坐标使用，高风险需人工确认，强制受 DPI 边界与受禁软件策略门禁保护）。",
+      "risk_level": "confirm",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number",
+            "description": "目标 X 坐标（coord_space='px' 时为物理像素，'norm_1000' 时为 0~1000 归一化值）"
+          },
+          "y": {
+            "type": "number",
+            "description": "目标 Y 坐标（coord_space='px' 时为物理像素，'norm_1000' 时为 0~1000 归一化值）"
+          },
+          "button": {
+            "type": "string",
+            "enum": ["left", "right", "middle"],
+            "default": "left"
+          },
+          "coord_space": {
+            "type": "string",
+            "enum": ["px", "norm_1000"],
+            "default": "px",
+            "description": "坐标系类型：默认 px（物理像素），可选 norm_1000（0~1000 归一化坐标）"
+          },
+          "reason": {
+            "type": "string",
+            "description": "点击目的与目标说明（展示在手机审批卡片中，同时用于安全策略审查）"
+          }
+        },
+        "required": ["x", "y"]
+      }
+    },
+    {
+      "name": "double_click_xy",
+      "description": "在指定屏幕物理像素坐标 (x, y) 执行鼠标左键双击（如双击桌面图标启动允许的软件，高风险需人工确认，严禁双击受禁软件）。",
+      "risk_level": "confirm",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number",
+            "description": "目标 X 坐标"
+          },
+          "y": {
+            "type": "number",
+            "description": "目标 Y 坐标"
+          },
+          "coord_space": {
+            "type": "string",
+            "enum": ["px", "norm_1000"],
+            "default": "px"
+          },
+          "reason": {
+            "type": "string",
+            "description": "双击目的与目标软件名称"
+          }
+        },
+        "required": ["x", "y"]
+      }
+    },
+    {
+      "name": "type_at_xy",
+      "description": "点击指定屏幕坐标 (x, y) 聚焦输入框后，通过剪贴板安全粘贴中文/英文文本并可选清空或回车（高风险需人工确认）。",
+      "risk_level": "confirm",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number",
+            "description": "输入框 X 坐标"
+          },
+          "y": {
+            "type": "number",
+            "description": "输入框 Y 坐标"
+          },
+          "text": {
+            "type": "string",
+            "description": "要输入的中文或英文文本"
+          },
+          "clear_first": {
+            "type": "boolean",
+            "description": "输入前是否先 Ctrl+A 全选清空原内容",
+            "default": false
+          },
+          "press_enter": {
+            "type": "boolean",
+            "description": "输入后是否按回车提交",
+            "default": false
+          },
+          "coord_space": {
+            "type": "string",
+            "enum": ["px", "norm_1000"],
+            "default": "px"
+          },
+          "reason": {
+            "type": "string",
+            "description": "输入用途与目标控件说明"
+          }
+        },
+        "required": ["x", "y", "text"]
+      }
+    },
+    {
+      "name": "press_hotkey",
+      "description": "发送系统或窗口组合快捷键（如 Win+D、Esc、Alt+F4、Ctrl+W；严禁 Ctrl+Alt+Del/Win+R/Win+L，统一受 confirm 审批保护）。",
+      "risk_level": "confirm",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "keys": {
+            "description": "快捷键组合字符串（如 'Win+D'、'Esc'、'Ctrl+L'）或按键数组（如 ['Ctrl', 'W']）"
+          },
+          "reason": {
+            "type": "string",
+            "description": "发送快捷键的目的说明"
+          }
+        },
+        "required": ["keys"]
       }
     }
   ]

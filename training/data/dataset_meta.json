@@ -1,14 +1,16 @@
 {
   "seed": 42,
-  "total_samples": 1500,
-  "train_samples": 1320,
-  "eval_samples": 180,
+  "total_samples": 1860,
+  "train_samples": 1630,
+  "eval_samples": 230,
   "core_bricks": [
+    "autocad",
     "core_os",
     "dedicated_browser",
     "desktop_uia",
     "mcp_bridge",
     "office_docs",
+    "vision_eye",
     "workbuddy"
   ],
   "train_synthetic_bricks": [

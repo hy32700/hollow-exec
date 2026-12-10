@@ -14,6 +14,11 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+if str(DEFAULT_PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(DEFAULT_PROJECT_ROOT))
+
+from core.app_policy import ALLOWED_AI_SUMMARY, check_action_policy  # noqa: E402
+
 MAX_TIMEOUT_SECONDS = 300
 MAX_OUTPUT_CHARS = 50000
 
@@ -493,8 +498,24 @@ def execute(action: str, params: dict[str, Any] | None = None, context: dict[str
     if action == "delete_path":
         return _action_delete_path(params, workspace_dir)
     if action == "run_powershell":
+        pol = check_action_policy("core_os", action, params, config=ctx.get("config"))
+        if not pol.allowed:
+            return _result(
+                False,
+                output={"policy_blocked": True, "policy_status": "blocked", "matched_app": pol.matched_app, "allowed_ai_apps": ALLOWED_AI_SUMMARY},
+                error=pol.reason,
+                driver_used="app_policy_guard",
+            )
         return _action_run_powershell(params, workspace_dir, runtime_dir)
     if action == "run_python_script":
+        pol = check_action_policy("core_os", action, params, config=ctx.get("config"))
+        if not pol.allowed:
+            return _result(
+                False,
+                output={"policy_blocked": True, "policy_status": "blocked", "matched_app": pol.matched_app, "allowed_ai_apps": ALLOWED_AI_SUMMARY},
+                error=pol.reason,
+                driver_used="app_policy_guard",
+            )
         return _action_run_python_script(params, workspace_dir, runtime_dir, ctx)
 
     return _result(False, error=f"core_os 不支持的动作: {action}")

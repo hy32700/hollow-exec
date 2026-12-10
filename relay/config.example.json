@@ -1,0 +1,7 @@
+{
+  "relay_url": "http://<YOUR_ECS_IP>:8766",
+  "ws_agent_url": "ws://<YOUR_ECS_IP>:8766/ws/agent",
+  "agent_token": "<REPLACE_WITH_32_BYTE_RANDOM_AGENT_TOKEN>",
+  "viewer_token": "<REPLACE_WITH_32_BYTE_RANDOM_VIEWER_TOKEN>",
+  "note": "Copy to gitignored E:\\local ai\\hollow-exec\\relay.local.json with real values. NEVER commit relay.local.json!"
+}

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import os
+import shutil
+from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 import yaml
 
@@ -114,19 +116,144 @@ def load_config(config_path: Path | str | None = None) -> dict[str, Any]:
             "approval_timeout_seconds": 0,
         },
     )
+    raw.setdefault(
+        "dated_outputs",
+        {
+            "enable_dated_outputs": False,
+            "dated_output_root": str(root_dir.parent),
+        },
+    )
+    raw.setdefault(
+        "vision_llm",
+        {
+            "enabled": True,
+            "binary_dir": "runtime/llama-cpp",
+            "executable": "llama-server.exe",
+            "model_path": "models/hollow-exec-vision-3b-q4_k_m.gguf",
+            "mmproj_path": "models/hollow-exec-vision-3b-mmproj.gguf",
+            "lora_path": "models/hollow-exec-vision-3b-lora.gguf",
+            "host": "127.0.0.1",
+            "port": 8081,
+            "base_url": "http://127.0.0.1:8081/v1",
+            "api_key": "hollow-exec-vision-local",
+            "model_name": "hollow-exec-vision-3b",
+            "n_gpu_layers": 0,
+            "no_mmproj_offload": True,
+            "device": "none",
+            "threads": 10,
+            "ctx_size": 2048,
+            "parallel": 1,
+            "max_image_dim": 960,
+            "jpeg_quality": 82,
+            "temperature": 0.1,
+            "max_tokens": 768,
+            "timeout_seconds": 60,
+            "startup_timeout_seconds": 45,
+            "idle_unload_seconds": 180,
+            "min_free_ram_gb": 2.0,
+            "extra_args": [],
+        },
+    )
+    raw.setdefault(
+        "relay",
+        {
+            "enabled": False,
+            "local_config_file": "relay.local.json",
+            "heartbeat_interval_seconds": 3.0,
+            "reconnect_initial_seconds": 3.0,
+            "reconnect_max_seconds": 30.0,
+            "max_cached_screenshots": 10,
+        },
+    )
+    raw.setdefault(
+        "app_policy",
+        {
+            "enforce": True,
+            "blocked_apps": ["Claude", "Codex", "Cursor", "Grokbot", "Gemini", "Antigravity", "Clash"],
+            "allowed_ai_apps": ["WorkBuddy", "豆包", "MiniMax Code", "Qoder CN"],
+        },
+    )
+
+    # Ensure vision log subdir exists on E: drive
+    vision_logs_dir = (Path(resolved_paths["logs_dir"]) / "vision").resolve()
+    vision_logs_dir.mkdir(parents=True, exist_ok=True)
+    resolved_paths["vision_logs_dir"] = str(vision_logs_dir)
+
     return raw
 
 
-def build_brick_context(config: dict[str, Any]) -> dict[str, Any]:
+def get_dated_output_dirs(
+    config: dict[str, Any],
+    *,
+    date_str: Optional[str] = None,
+    create: bool = True,
+) -> Optional[dict[str, str]]:
+    """Return dated output directories under `<dated_output_root>/<YYYY-MM-DD>/` when enabled."""
+    dated_cfg = config.get("dated_outputs") or {}
+    if not dated_cfg.get("enable_dated_outputs", False):
+        return None
+    root_raw = str(dated_cfg.get("dated_output_root") or "").strip()
+    if not root_raw:
+        return None
+    day = date_str or datetime.now().strftime("%Y-%m-%d")
+    base = (Path(root_raw) / day).resolve()
+    outputs = base / "outputs"
+    vision_snapshots = base / "vision_snapshots"
+    if create:
+        outputs.mkdir(parents=True, exist_ok=True)
+        vision_snapshots.mkdir(parents=True, exist_ok=True)
+    return {
+        "date": day,
+        "dated_base_dir": str(base),
+        "dated_outputs_dir": str(outputs),
+        "dated_vision_dir": str(vision_snapshots),
+    }
+
+
+def mirror_file_to_dated_dir(
+    src_path: Path | str,
+    config: dict[str, Any],
+    *,
+    kind: str = "outputs",
+    date_str: Optional[str] = None,
+) -> Optional[str]:
+    """Copy a generated deliverable or vision snapshot into `<dated_output_root>/<YYYY-MM-DD>/<kind>/`."""
+    src = Path(src_path)
+    if not src.exists() or not src.is_file():
+        return None
+    dirs = get_dated_output_dirs(config, date_str=date_str, create=True)
+    if not dirs:
+        return None
+    dest_dir = Path(dirs["dated_vision_dir"] if kind == "vision" else dirs["dated_outputs_dir"])
+    dest = dest_dir / src.name
+    try:
+        if dest.resolve() == src.resolve():
+            return str(dest)
+        shutil.copy2(src, dest)
+        return str(dest)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def build_brick_context(config: dict[str, Any], **extra: Any) -> dict[str, Any]:
     """Build the standardized context dict passed to brick execute() and health_check()."""
     rp = config["resolved_paths"]
-    return {
+    vision_logs_dir = rp.get("vision_logs_dir") or str((Path(rp["logs_dir"]) / "vision").resolve())
+    dated = get_dated_output_dirs(config, create=False)
+    ctx: dict[str, Any] = {
         "project_root": config["project"]["root_dir"],
         "workspace_dir": rp["workspace_dir"],
         "runtime_dir": rp["runtime_dir"],
         "dropoff_dir": rp["dropoff_dir"],
         "outputs_dir": rp["outputs_dir"],
         "logs_dir": rp["logs_dir"],
+        "vision_logs_dir": vision_logs_dir,
         "plugins_dir": rp["plugins_dir"],
         "config": config,
     }
+    if dated:
+        ctx["dated_base_dir"] = dated["dated_base_dir"]
+        ctx["dated_outputs_dir"] = dated["dated_outputs_dir"]
+        ctx["dated_vision_dir"] = dated["dated_vision_dir"]
+    ctx.update(extra)
+    return ctx

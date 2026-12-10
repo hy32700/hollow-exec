@@ -1,0 +1,1669 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1120" />
+  <title>HollowExec · 手机实时排障与审批台</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28' fill='none'%3E%3Crect x='1' y='1' width='26' height='26' rx='6' fill='%230b1120'/%3E%3Crect x='4' y='4' width='20' height='20' rx='4' stroke='%2322d3ee' stroke-width='1.8' stroke-dasharray='4 2.5' opacity='0.65'/%3E%3Crect x='8' y='8' width='12' height='12' rx='2.5' stroke='%2322d3ee' stroke-width='2'/%3E%3Crect x='12' y='12' width='4' height='4' rx='1' fill='%2322d3ee'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #070c17;
+      --bg-elev: #0f172a;
+      --bg-card: #111c33;
+      --bg-card-2: #16233d;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(56, 189, 248, 0.35);
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --accent: #22d3ee;
+      --accent-soft: rgba(34, 211, 238, 0.14);
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.15);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.16);
+      --red: #ef4444;
+      --red-deep: #dc2626;
+      --red-soft: rgba(239, 68, 68, 0.16);
+      --radius: 14px;
+      --radius-sm: 10px;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      max-width: 100%;
+      overflow-x: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, textarea, select {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    .hidden { display: none !important; }
+    .mono { font-family: var(--font-mono); }
+
+    /* ================= Login Gate ================= */
+    .login-gate {
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 16px;
+      background:
+        radial-gradient(circle at 20% 15%, rgba(34, 211, 238, 0.14), transparent 45%),
+        radial-gradient(circle at 85% 80%, rgba(239, 68, 68, 0.1), transparent 45%),
+        var(--bg);
+    }
+
+    .login-card {
+      width: 100%;
+      max-width: 410px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: 18px;
+      padding: 26px 22px;
+      box-shadow: var(--shadow);
+    }
+
+    .login-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .login-title {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+
+    .login-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .login-desc {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin: 0 0 16px;
+      padding: 10px 12px;
+      background: rgba(15, 23, 42, 0.7);
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+    }
+
+    .field-label {
+      display: block;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+
+    .text-input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: #091020;
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .text-input:focus {
+      border-color: var(--accent);
+    }
+
+    .login-error {
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--red-soft);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+      font-size: 12.5px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-card-2);
+      color: var(--text);
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      min-height: 44px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+      white-space: nowrap;
+      touch-action: manipulation;
+    }
+
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, #06b6d4, #0891b2);
+      border-color: rgba(34, 211, 238, 0.55);
+      color: #03151e;
+      font-weight: 700;
+    }
+    .btn-block { width: 100%; margin-top: 14px; }
+    .btn-approve {
+      background: linear-gradient(135deg, #22c55e, #16a34a);
+      border-color: rgba(74, 222, 128, 0.6);
+      color: #041d0d;
+      font-weight: 700;
+      min-height: 48px;
+      flex: 1;
+    }
+    .btn-reject {
+      background: var(--red-soft);
+      border-color: rgba(239, 68, 68, 0.55);
+      color: #fecaca;
+      font-weight: 700;
+      min-height: 48px;
+      flex: 1;
+    }
+    .btn-stop {
+      background: linear-gradient(135deg, #ef4444, #b91c1c);
+      border-color: rgba(252, 165, 165, 0.5);
+      color: #fff;
+      font-weight: 700;
+    }
+    .btn-sm { min-height: 36px; padding: 6px 11px; font-size: 12.5px; }
+
+    /* ================= Main Workbench ================= */
+    .workbench {
+      min-height: 100dvh;
+      padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .top-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(7, 12, 23, 0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 12px;
+    }
+
+    .top-header-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+    }
+
+    .header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .header-brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .header-brand-title {
+      font-weight: 700;
+      font-size: 15px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .conn-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .dot-green { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .dot-amber { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+    .dot-red { background: var(--red); box-shadow: 0 0 8px var(--red); }
+    .dot-gray { background: var(--text-dim); }
+
+    /* Dual-Model Status Bar */
+    .status-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .status-pill {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 9px;
+      min-width: 0;
+    }
+
+    .status-pill.is-warn {
+      border-color: rgba(245, 158, 11, 0.55);
+      background: rgba(245, 158, 11, 0.08);
+    }
+
+    .pill-head {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .pill-val {
+      font-size: 12px;
+      font-weight: 700;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .pill-sub {
+      font-size: 10.5px;
+      color: var(--text-dim);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Main Responsive Grid */
+    .main-grid {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 12px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+
+    @media (min-width: 960px) {
+      .main-grid {
+        grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+        align-items: start;
+        gap: 16px;
+        padding: 16px;
+      }
+    }
+
+    .col-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      min-width: 0;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 11px 13px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.55);
+    }
+
+    .card-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    #run-id-badge {
+      display: inline-block;
+      max-width: 54%;
+      min-width: 0;
+      flex-shrink: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+
+    .card-body {
+      padding: 12px;
+    }
+
+    /* High-Risk Approval Banner */
+    .approval-banner {
+      border: 1.5px solid rgba(245, 158, 11, 0.8);
+      background: linear-gradient(180deg, rgba(245, 158, 11, 0.14), rgba(17, 28, 51, 0.98));
+      box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.25), var(--shadow);
+    }
+
+    .approval-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--amber-soft);
+      color: #fcd34d;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+
+    .approval-action {
+      font-size: 14px;
+      font-weight: 700;
+      color: #fff;
+      margin: 6px 0;
+      word-break: break-word;
+    }
+
+    .approval-note {
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
+      background: rgba(15, 23, 42, 0.78);
+      border-left: 3px solid var(--amber);
+      color: #fef3c7;
+      font-size: 13px;
+      margin-bottom: 8px;
+      word-break: break-word;
+    }
+
+    .approval-error-box {
+      padding: 8px 11px;
+      border-radius: var(--radius-sm);
+      background: var(--red-soft);
+      border-left: 3px solid var(--red);
+      color: #fecaca;
+      font-size: 12.5px;
+      margin-bottom: 8px;
+      word-break: break-word;
+    }
+
+    .approval-preview-img {
+      width: 100%;
+      max-height: 220px;
+      object-fit: contain;
+      background: #050911;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      margin-bottom: 8px;
+      cursor: zoom-in;
+    }
+
+    .approval-actions-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    /* Live Annotated Screenshot Canvas */
+    .vision-stage {
+      position: relative;
+      background: #050911;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      min-height: 200px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .vision-img {
+      width: 100%;
+      height: auto;
+      max-height: 420px;
+      object-fit: contain;
+      display: block;
+      cursor: zoom-in;
+    }
+
+    .vision-empty {
+      text-align: center;
+      padding: 28px 16px;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    .vision-meta-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 8px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .thumb-strip {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 8px 2px 4px;
+      margin-top: 6px;
+      scrollbar-width: thin;
+    }
+
+    .thumb-btn {
+      flex: 0 0 84px;
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      background: #050911;
+      padding: 0;
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .thumb-btn.is-active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.25);
+    }
+
+    .thumb-btn img {
+      width: 100%;
+      height: 50px;
+      object-fit: cover;
+      display: block;
+    }
+
+    .thumb-cap {
+      font-size: 10px;
+      color: var(--text-muted);
+      padding: 3px 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Step Summary Strip */
+    .steps-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .step-item {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--border);
+    }
+
+    .step-title { font-weight: 600; font-size: 13px; word-break: break-word; }
+    .step-sub { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; word-break: break-word; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    .badge-ok { background: var(--green-soft); color: #86efac; }
+    .badge-warn { background: var(--amber-soft); color: #fde68a; }
+    .badge-err { background: var(--red-soft); color: #fca5a5; }
+    .badge-info { background: var(--accent-soft); color: #67e8f9; }
+    .badge-muted { background: rgba(148, 163, 184, 0.14); color: var(--text-muted); }
+
+    /* Diagnostic Timeline */
+    .filter-bar {
+      display: flex;
+      gap: 6px;
+    }
+
+    .filter-chip {
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-muted);
+      border-radius: 999px;
+      padding: 4px 10px;
+      min-height: 30px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .filter-chip.is-active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .timeline-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 620px;
+      overflow-y: auto;
+    }
+
+    .event-item {
+      border-radius: var(--radius-sm);
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border);
+      padding: 9px 11px;
+    }
+
+    .event-item.level-error { border-left: 3px solid var(--red); }
+    .event-item.level-warn { border-left: 3px solid var(--amber); }
+    .event-item.level-success { border-left: 3px solid var(--green); }
+    .event-item.level-info { border-left: 3px solid var(--accent); }
+
+    .event-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .event-msg {
+      font-size: 12.8px;
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    .event-details {
+      margin-top: 6px;
+    }
+
+    .event-details summary {
+      font-size: 11.5px;
+      color: var(--accent);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .json-pre {
+      margin: 6px 0 0;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #060b16;
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-x: auto;
+      max-height: 260px;
+    }
+
+    /* Sticky Bottom Control Bar */
+    .bottom-bar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 45;
+      background: rgba(7, 12, 23, 0.96);
+      backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border);
+      padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .bottom-bar-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 0.95fr 1.28fr 1.08fr;
+      gap: 6px;
+    }
+
+    .bottom-bar .btn {
+      padding: 8px 6px;
+      font-size: 12px;
+      min-height: 46px;
+      gap: 4px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    @media (max-width: 420px) {
+      .bottom-bar {
+        padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+      }
+      .bottom-bar .btn {
+        padding: 8px 4px;
+        font-size: 11.5px;
+        letter-spacing: -0.2px;
+      }
+    }
+
+    /* Modals & Lightbox */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(2, 6, 15, 0.82);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 12px;
+    }
+
+    @media (min-width: 640px) {
+      .modal-backdrop { align-items: center; }
+    }
+
+    .modal-panel {
+      width: 100%;
+      max-width: 560px;
+      max-height: 88dvh;
+      overflow-y: auto;
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .modal-textarea {
+      width: 100%;
+      min-height: 180px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: #060b16;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      resize: vertical;
+    }
+
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(2, 6, 15, 0.94);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+
+    .lightbox img {
+      max-width: 100%;
+      max-height: 82dvh;
+      object-fit: contain;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+    }
+
+    .toast {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 100;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      padding: 8px 16px;
+      font-size: 12.5px;
+      font-weight: 600;
+      box-shadow: var(--shadow);
+      max-width: calc(100vw - 24px);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <!-- Toast -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- ================= Token Login Gate ================= -->
+  <section id="login-gate" class="login-gate">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 28 28" fill="none">
+            <rect x="3" y="3" width="22" height="22" rx="5" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2.5" opacity="0.65" />
+            <rect x="7.5" y="7.5" width="13" height="13" rx="2.8" stroke="currentColor" stroke-width="2" />
+            <rect x="11.5" y="11.5" width="5" height="5" rx="1" fill="currentColor" />
+          </svg>
+        </div>
+        <div>
+          <div class="login-title">HollowExec 手机排障台</div>
+          <div class="login-sub">GPU 8B + CPU 3B 双模型监控 · 安全鉴权门禁</div>
+        </div>
+      </div>
+
+      <p class="login-desc">
+        为防止公网未授权查看或操控电脑，所有截图、诊断日志与审批/急停接口均受口令保护。请输入您的 <strong>viewer_token</strong> 进入监控台。
+      </p>
+
+      <form id="login-form" autocomplete="off">
+        <label class="field-label" for="login-token-input">监控访问口令 (viewer_token)</label>
+        <input
+          id="login-token-input"
+          class="text-input mono"
+          type="password"
+          placeholder="粘贴监控口令..."
+          required
+          autocomplete="current-password"
+        />
+        <div id="login-error" class="login-error hidden"></div>
+        <button id="btn-login" class="btn btn-primary btn-block" type="submit">
+          🔐 验证并进入监控台
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ================= Authenticated Workbench ================= -->
+  <div id="workbench" class="workbench hidden">
+    <!-- Top Sticky Header + Dual-Model Status Bar -->
+    <header class="top-header">
+      <div class="top-header-inner">
+        <div class="header-row">
+          <div class="header-brand">
+            <span class="dot dot-gray" id="conn-dot"></span>
+            <span class="header-brand-title">HollowExec 排障审批台</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="conn-badge" id="conn-badge">连接中…</span>
+            <button id="btn-logout" class="btn btn-sm" type="button" title="退出并锁定监控台">🔒</button>
+          </div>
+        </div>
+
+        <div class="status-strip" aria-label="双模型运行状态栏">
+          <div class="status-pill" id="pill-gpu">
+            <div class="pill-head"><span class="dot dot-gray" id="dot-gpu"></span>GPU 8B (:8080)</div>
+            <div class="pill-val" id="val-gpu">检测中</div>
+            <div class="pill-sub mono" id="sub-gpu">VRAM --</div>
+          </div>
+
+          <div class="status-pill" id="pill-cpu">
+            <div class="pill-head"><span class="dot dot-gray" id="dot-cpu"></span>CPU 3B (:8081)</div>
+            <div class="pill-val" id="val-cpu">idle</div>
+            <div class="pill-sub mono" id="sub-cpu">RAM --</div>
+          </div>
+
+          <div class="status-pill" id="pill-run">
+            <div class="pill-head"><span class="dot dot-gray" id="dot-run"></span>当前任务</div>
+            <div class="pill-val" id="val-run">空闲待命</div>
+            <div class="pill-sub" id="sub-run">0/0 步骤</div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-grid">
+      <!-- Left Column: Approval Banner + Live Annotated Vision Canvas + Steps -->
+      <div class="col-stack">
+        <!-- High-Risk Approval Banner (shown when waiting_approval) -->
+        <section id="approval-banner" class="card approval-banner hidden" aria-label="高风险操作人工审批卡片">
+          <div class="card-head">
+            <span class="approval-tag">⚠️ 等待高风险人工审批</span>
+            <span class="mono" style="font-size:11.5px;color:#fde68a;" id="approval-step-tag">Step -</span>
+          </div>
+          <div class="card-body">
+            <div class="approval-action mono" id="approval-action-name">desktop_uia.click_xy</div>
+            <div class="approval-note" id="approval-risk-note">风险说明加载中…</div>
+            <div id="approval-error-text" class="approval-error-box hidden"></div>
+            <img id="approval-preview-img" class="approval-preview-img hidden" alt="待审批操作标注截图" />
+            <details class="event-details" style="margin-bottom:8px;">
+              <summary>展开拟执行参数 JSON</summary>
+              <pre class="json-pre" id="approval-params-json">{}</pre>
+            </details>
+            <input
+              id="approval-comment-input"
+              class="text-input"
+              type="text"
+              placeholder="可选批注（如：确认点击 / 弹窗异常先拒绝）"
+            />
+            <div class="approval-actions-row">
+              <button id="btn-approve" class="btn btn-approve" type="button">✅ 批准执行</button>
+              <button id="btn-reject" class="btn btn-reject" type="button">❌ 拒绝</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Live Annotated Screenshot Canvas -->
+        <section id="vision-card" class="card" aria-label="实时标注视觉画布">
+          <div class="card-head">
+            <div class="card-title">👁️ 实时标注截图画布</div>
+            <button id="btn-snapshot-now" class="btn btn-primary btn-sm" type="button">📷 立刻看一眼屏幕</button>
+          </div>
+          <div class="card-body">
+            <div class="vision-stage" id="vision-stage">
+              <img id="vision-main-img" class="vision-img hidden" alt="最新桌面红框准星标注截图" />
+              <div id="vision-empty" class="vision-empty">
+                <div style="font-size:28px;margin-bottom:6px;">🖥️</div>
+                <div>尚未收到视觉截图帧</div>
+                <div style="font-size:12px;color:var(--text-dim);margin-top:4px;">
+                  每次 <span class="mono">vision_eye</span> 调用会自动推送红框+准星标注图，也可点击右上角「📷 立刻看一眼屏幕」。
+                </div>
+              </div>
+            </div>
+            <div class="vision-meta-bar">
+              <span id="vision-banner-text" class="mono">等待截屏帧…</span>
+              <span id="vision-count-text">历史 0 张</span>
+            </div>
+            <div id="vision-thumbs" class="thumb-strip hidden" aria-label="历史截图缩略图"></div>
+          </div>
+        </section>
+
+        <!-- Active Run Step Overview -->
+        <section id="steps-card" class="card" aria-label="任务步骤总览">
+          <div class="card-head">
+            <div class="card-title">📋 当前任务步骤</div>
+            <span class="badge badge-muted" id="run-id-badge">无运行</span>
+          </div>
+          <div class="card-body">
+            <div id="steps-list" class="steps-list">
+              <div style="color:var(--text-muted);font-size:12.5px;">暂无运行中的任务，点击底部「📝 新建/粘贴任务单」即可远程发起。</div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: Full Diagnostic Step-by-Step Timeline -->
+      <div class="col-stack">
+        <section id="timeline-section" class="card" aria-label="全链路逐轮诊断时间轴">
+          <div class="card-head" style="flex-wrap:wrap;">
+            <div class="card-title">🔍 全链路逐轮诊断流</div>
+            <div class="filter-bar" role="group" aria-label="诊断日志筛选">
+              <button class="filter-chip is-active" data-filter="all" type="button">全部</button>
+              <button class="filter-chip" data-filter="vision" type="button">仅视觉</button>
+              <button class="filter-chip" data-filter="errors" type="button">仅报错</button>
+            </div>
+          </div>
+          <div class="card-body">
+            <div id="timeline-list" class="timeline-list">
+              <div style="color:var(--text-muted);font-size:12.5px;">连接就绪后将实时显示 8B 原始决策 JSON、3B 视觉 JSON、置信度与报错堆栈。</div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Sticky Bottom Control Bar -->
+    <nav class="bottom-bar" aria-label="底部快捷控制栏">
+      <div class="bottom-bar-inner">
+        <button id="btn-emergency-stop" class="btn btn-stop" type="button">🛑 红色急停</button>
+        <button id="btn-new-task" class="btn" type="button">📝 新建/粘贴任务单</button>
+        <button id="btn-copy-report" class="btn" type="button">📋 复制云端汇报</button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- ================= New Task Sheet Modal ================= -->
+  <div id="task-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="task-modal-title">
+    <div class="modal-panel">
+      <div class="modal-head">
+        <strong id="task-modal-title">📝 新建 / 粘贴云端任务单</strong>
+        <button id="btn-close-task-modal" class="btn btn-sm" type="button">关闭</button>
+      </div>
+      <label class="field-label" for="task-mode-select">执行模式</label>
+      <select id="task-mode-select" class="text-input" style="margin-bottom:10px;">
+        <option value="live">Live 8B + CPU 3B 真实执行</option>
+        <option value="mock">Mock 离线演练</option>
+      </select>
+      <label class="field-label" for="task-json-input">粘贴任务单 JSON 或包含 ```json 的 Markdown</label>
+      <textarea
+        id="task-json-input"
+        class="modal-textarea"
+        placeholder='{"task_id":"mobile-01","title":"桌面检查","goal":"查看当前桌面状态","steps":[{"step_id":1,"title":"扫描桌面","instruction":"调用 vision_eye.scan_screen 盘点桌面","suggested_bricks":["vision_eye"],"expected_output":"完成盘点"}]}'
+      ></textarea>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button id="btn-fill-demo-task" class="btn" type="button" style="flex:0.8;">填入示例</button>
+        <button id="btn-submit-task" class="btn btn-primary" type="button" style="flex:1.2;">🚀 立即远程启动</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Report Preview Fallback Modal ================= -->
+  <div id="report-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="report-modal-title">
+    <div class="modal-panel">
+      <div class="modal-head">
+        <strong id="report-modal-title">📋 云端汇报 Markdown</strong>
+        <button id="btn-close-report-modal" class="btn btn-sm" type="button">关闭</button>
+      </div>
+      <textarea id="report-textarea" class="modal-textarea" readonly></textarea>
+    </div>
+  </div>
+
+  <!-- ================= Image Zoom Lightbox ================= -->
+  <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true">
+    <img id="lightbox-img" alt="放大查看标注截图" />
+    <div style="margin-top:12px;display:flex;gap:10px;align-items:center;">
+      <span id="lightbox-caption" class="mono" style="font-size:12px;color:var(--text-muted);"></span>
+      <button id="btn-close-lightbox" class="btn btn-sm" type="button">关闭放大</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const state = {
+        authenticated: false,
+        token: sessionStorage.getItem("hollow_viewer_token") || "",
+        ws: null,
+        wsRetryTimer: null,
+        pollTimer: null,
+        status: null,
+        events: [],
+        frames: [],
+        frameCache: {},
+        selectedFrameId: null,
+        filter: "all"
+      };
+
+      const $ = (id) => document.getElementById(id);
+
+      function showToast(msg, durationMs) {
+        const el = $("toast");
+        el.textContent = msg;
+        el.classList.remove("hidden");
+        clearTimeout(el._t);
+        el._t = setTimeout(() => el.classList.add("hidden"), durationMs || 2600);
+      }
+
+      function escapeHtml(str) {
+        return String(str == null ? "" : str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function authHeaders() {
+        const h = { "Content-Type": "application/json" };
+        if (state.token) {
+          h["Authorization"] = "Bearer " + state.token;
+          h["X-Viewer-Token"] = state.token;
+        }
+        return h;
+      }
+
+      async function apiFetch(url, options) {
+        const opts = Object.assign({ credentials: "same-origin" }, options || {});
+        opts.headers = Object.assign(authHeaders(), opts.headers || {});
+        const resp = await fetch(url, opts);
+        if (resp.status === 401) {
+          lockToLogin("登录态已过期或口令无效，请重新输入。");
+          throw new Error("unauthorized");
+        }
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          throw new Error(data.detail || data.error || ("HTTP " + resp.status));
+        }
+        return data;
+      }
+
+      function lockToLogin(errMsg) {
+        state.authenticated = false;
+        if (state.ws) {
+          try { state.ws.close(); } catch (_) {}
+          state.ws = null;
+        }
+        clearTimeout(state.wsRetryTimer);
+        clearInterval(state.pollTimer);
+        $("workbench").classList.add("hidden");
+        $("login-gate").classList.remove("hidden");
+        if (errMsg) {
+          $("login-error").textContent = errMsg;
+          $("login-error").classList.remove("hidden");
+        }
+      }
+
+      function unlockWorkbench() {
+        state.authenticated = true;
+        $("login-error").classList.add("hidden");
+        $("login-gate").classList.add("hidden");
+        $("workbench").classList.remove("hidden");
+        refreshAll();
+        connectWebSocket();
+        clearInterval(state.pollTimer);
+        state.pollTimer = setInterval(() => {
+          if (state.authenticated && (!state.ws || state.ws.readyState !== 1)) {
+            refreshAll();
+          }
+        }, 4500);
+      }
+
+      async function checkInitialSession() {
+        try {
+          const resp = await fetch("/api/auth/session", {
+            credentials: "same-origin",
+            headers: state.token ? { "Authorization": "Bearer " + state.token } : {}
+          });
+          if (resp.ok) {
+            const info = await resp.json();
+            if (info && info.authenticated) {
+              unlockWorkbench();
+              return;
+            }
+          }
+        } catch (_) {}
+        $("login-gate").classList.remove("hidden");
+        $("workbench").classList.add("hidden");
+      }
+
+      $("login-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const tok = ($("login-token-input").value || "").trim();
+        if (!tok) return;
+        const btn = $("btn-login");
+        btn.disabled = true;
+        $("login-error").classList.add("hidden");
+        try {
+          const resp = await fetch("/api/auth/login", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ token: tok })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            $("login-error").textContent = data.detail || "口令错误，请检查 viewer_token。";
+            $("login-error").classList.remove("hidden");
+            return;
+          }
+          state.token = tok;
+          sessionStorage.setItem("hollow_viewer_token", tok);
+          $("login-token-input").value = "";
+          unlockWorkbench();
+          showToast("已验证身份，进入实时监控台");
+        } catch (err) {
+          $("login-error").textContent = "网络请求失败：" + err.message;
+          $("login-error").classList.remove("hidden");
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      $("btn-logout").addEventListener("click", async () => {
+        try {
+          await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
+        } catch (_) {}
+        state.token = "";
+        sessionStorage.removeItem("hollow_viewer_token");
+        lockToLogin("");
+      });
+
+      async function refreshAll() {
+        try {
+          const [st, ev] = await Promise.all([
+            apiFetch("/api/status"),
+            apiFetch("/api/events?limit=200")
+          ]);
+          state.status = st;
+          if (Array.isArray(ev.events)) {
+            state.events = ev.events;
+          }
+          if (Array.isArray(st.recent_frames)) {
+            state.frames = st.recent_frames;
+          }
+          renderAll();
+        } catch (_) {}
+      }
+
+      function connectWebSocket() {
+        if (!state.authenticated) return;
+        clearTimeout(state.wsRetryTimer);
+        if (state.ws && (state.ws.readyState === 0 || state.ws.readyState === 1)) return;
+
+        const proto = location.protocol === "https:" ? "wss://" : "ws://";
+        const q = state.token ? ("?token=" + encodeURIComponent(state.token)) : "";
+        const ws = new WebSocket(proto + location.host + "/ws/viewer" + q);
+        state.ws = ws;
+
+        ws.onmessage = (ev) => {
+          let msg = null;
+          try { msg = JSON.parse(ev.data); } catch (_) { return; }
+          if (!msg || typeof msg !== "object") return;
+
+          if (msg.type === "init") {
+            state.status = msg.status || state.status;
+            if (Array.isArray(msg.events)) state.events = msg.events;
+            if (state.status && Array.isArray(state.status.recent_frames)) {
+              state.frames = state.status.recent_frames;
+            }
+            if (msg.latest_frame && msg.latest_frame.image_id) {
+              if (msg.latest_frame.jpeg_base64) {
+                state.frameCache[msg.latest_frame.image_id] = "data:image/jpeg;base64," + msg.latest_frame.jpeg_base64;
+              }
+              state.selectedFrameId = msg.latest_frame.image_id;
+            }
+            renderAll();
+          } else if (msg.type === "telemetry") {
+            state.status = Object.assign({}, state.status || {}, {
+              agent_connected: msg.agent_connected,
+              agent_last_seen: msg.agent_last_seen,
+              telemetry: msg.telemetry || {},
+              active_run: msg.active_run,
+              recent_runs: msg.recent_runs || []
+            });
+            renderStatusBar();
+            renderApprovalBanner();
+            renderSteps();
+          } else if (msg.type === "agent_status") {
+            state.status = Object.assign({}, state.status || {}, { agent_connected: !!msg.agent_connected });
+            renderStatusBar();
+          } else if (msg.type === "event") {
+            if (msg.event) {
+              state.events.push(msg.event);
+              if (state.events.length > 200) state.events = state.events.slice(-200);
+            }
+            if (msg.active_run) {
+              state.status = Object.assign({}, state.status || {}, { active_run: msg.active_run });
+            }
+            renderStatusBar();
+            renderApprovalBanner();
+            renderSteps();
+            renderTimeline();
+          } else if (msg.type === "vision_frame") {
+            if (msg.frame && msg.frame.image_id) {
+              if (msg.jpeg_base64) {
+                state.frameCache[msg.frame.image_id] = "data:image/jpeg;base64," + msg.jpeg_base64;
+              }
+              state.selectedFrameId = msg.frame.image_id;
+            }
+            if (Array.isArray(msg.recent_frames)) {
+              state.frames = msg.recent_frames;
+            } else if (msg.frame) {
+              state.frames = [msg.frame].concat(state.frames.filter((f) => f.image_id !== msg.frame.image_id)).slice(0, 10);
+            }
+            renderVisionCard();
+            renderApprovalBanner();
+          }
+        };
+
+        ws.onclose = (ev) => {
+          state.ws = null;
+          if (ev.code === 4401) {
+            lockToLogin("WebSocket 鉴权失败，请重新输入口令。");
+            return;
+          }
+          if (state.authenticated) {
+            state.wsRetryTimer = setTimeout(connectWebSocket, 3000);
+          }
+        };
+      }
+
+      function frameImageSrc(imageId) {
+        if (!imageId) return "";
+        if (state.frameCache[imageId]) return state.frameCache[imageId];
+        return "/api/frames/" + encodeURIComponent(imageId) + ".jpg";
+      }
+
+      function renderAll() {
+        renderStatusBar();
+        renderApprovalBanner();
+        renderVisionCard();
+        renderSteps();
+        renderTimeline();
+      }
+
+      function renderStatusBar() {
+        const st = state.status || {};
+        const online = !!st.agent_connected;
+        $("conn-dot").className = "dot " + (online ? "dot-green" : "dot-amber");
+        $("conn-badge").textContent = online ? ("已连本机" + (st.agent_hostname ? " · " + st.agent_hostname : "")) : "本机离线";
+
+        const tel = st.telemetry || {};
+        const gpuRunning = !!tel.llama_server_running;
+        const gpu = tel.gpu_info || {};
+        $("dot-gpu").className = "dot " + (gpuRunning ? "dot-green" : "dot-gray");
+        $("val-gpu").textContent = gpuRunning ? "active" : "idle";
+        $("sub-gpu").textContent = gpu.available
+          ? ("VRAM " + gpu.vram_used_mb + "/" + gpu.vram_total_mb + " MB")
+          : "VRAM 不可用";
+
+        const vis = tel.vision_status || {};
+        const vState = vis.state || "idle";
+        const vDot = vState === "ready" ? "dot-green" : (vState === "loading" ? "dot-amber" : "dot-gray");
+        $("dot-cpu").className = "dot " + vDot;
+        $("val-cpu").textContent = vState + (vis.avg_latency_ms ? (" · " + vis.avg_latency_ms + "ms") : "");
+        const freeRam = vis.free_ram_gb != null ? vis.free_ram_gb : (tel.ram_info ? tel.ram_info.free_gb : "--");
+        $("sub-cpu").textContent = "空余 RAM " + freeRam + " GB";
+        $("pill-cpu").classList.toggle("is-warn", !!vis.low_ram_warning);
+
+        const run = st.active_run;
+        if (!run) {
+          $("dot-run").className = "dot dot-gray";
+          $("val-run").textContent = "空闲待命";
+          $("sub-run").textContent = "0/0 步骤";
+          $("pill-run").classList.remove("is-warn");
+        } else {
+          const steps = Array.isArray(run.steps) ? run.steps : [];
+          const done = steps.filter((s) => s.status === "completed").length;
+          const statusMap = {
+            running: ["dot-green", "执行中"],
+            waiting_approval: ["dot-amber", "等待审批"],
+            completed: ["dot-green", "已完成"],
+            failed: ["dot-red", "失败"],
+            cancelled: ["dot-red", "已急停/取消"]
+          };
+          const mapped = statusMap[run.status] || ["dot-gray", run.status];
+          $("dot-run").className = "dot " + mapped[0];
+          $("val-run").textContent = mapped[1];
+          $("sub-run").textContent = done + "/" + steps.length + " 步骤 · " + (run.mode || "");
+          $("pill-run").classList.toggle("is-warn", run.status === "waiting_approval");
+        }
+      }
+
+      function renderApprovalBanner() {
+        const run = (state.status || {}).active_run;
+        const banner = $("approval-banner");
+        if (!run || run.status !== "waiting_approval" || !run.pending_approval) {
+          banner.classList.add("hidden");
+          return;
+        }
+        const pa = run.pending_approval;
+        banner.classList.remove("hidden");
+        $("approval-step-tag").textContent = "Step " + pa.step_id;
+        $("approval-action-name").textContent = pa.brick_id + "." + pa.action;
+        $("approval-risk-note").textContent = pa.risk_note || pa.reason || "高风险动作，请人工核对参数后确认。";
+        $("approval-params-json").textContent = JSON.stringify(pa.params || {}, null, 2);
+
+        // Find latest approval_requested event metadata (error_text & annotated_image_id)
+        let errTxt = "";
+        let imgId = state.selectedFrameId || (state.frames[0] && state.frames[0].image_id) || "";
+        for (let i = state.events.length - 1; i >= 0; i--) {
+          const ev = state.events[i];
+          if (ev.event_type === "approval_requested" && ev.data) {
+            if (ev.data.error_text) errTxt = ev.data.error_text;
+            if (ev.data.annotated_image_id) imgId = ev.data.annotated_image_id;
+            break;
+          }
+        }
+        const errEl = $("approval-error-text");
+        if (errTxt) {
+          errEl.textContent = "弹窗/报错原文：" + errTxt;
+          errEl.classList.remove("hidden");
+        } else {
+          errEl.classList.add("hidden");
+        }
+
+        const prevImg = $("approval-preview-img");
+        if (imgId) {
+          prevImg.src = frameImageSrc(imgId);
+          prevImg.dataset.frameId = imgId;
+          prevImg.classList.remove("hidden");
+        } else {
+          prevImg.classList.add("hidden");
+        }
+      }
+
+      function renderVisionCard() {
+        const frames = state.frames || [];
+        $("vision-count-text").textContent = "历史 " + frames.length + " 张";
+        const mainImg = $("vision-main-img");
+        const emptyEl = $("vision-empty");
+        const thumbs = $("vision-thumbs");
+
+        if (!frames.length) {
+          mainImg.classList.add("hidden");
+          emptyEl.classList.remove("hidden");
+          thumbs.classList.add("hidden");
+          $("vision-banner-text").textContent = "等待截屏帧…";
+          return;
+        }
+
+        let current = frames.find((f) => f.image_id === state.selectedFrameId) || frames[0];
+        state.selectedFrameId = current.image_id;
+        mainImg.src = frameImageSrc(current.image_id);
+        mainImg.classList.remove("hidden");
+        emptyEl.classList.add("hidden");
+        $("vision-banner-text").textContent =
+          (current.banner || current.action || current.image_id) + (current.timestamp ? (" · " + current.timestamp) : "");
+
+        thumbs.classList.remove("hidden");
+        thumbs.innerHTML = frames.map((f) => {
+          const active = f.image_id === current.image_id ? " is-active" : "";
+          const cap = escapeHtml(f.action || f.image_id.slice(0, 12));
+          return (
+            '<button class="thumb-btn' + active + '" type="button" data-img-id="' + escapeHtml(f.image_id) + '">' +
+            '<img src="' + escapeHtml(frameImageSrc(f.image_id)) + '" alt="' + cap + '" loading="lazy" />' +
+            '<div class="thumb-cap mono">' + cap + '</div>' +
+            "</button>"
+          );
+        }).join("");
+      }
+
+      $("vision-thumbs").addEventListener("click", (e) => {
+        const btn = e.target.closest(".thumb-btn");
+        if (!btn) return;
+        state.selectedFrameId = btn.dataset.imgId;
+        renderVisionCard();
+      });
+
+      function openLightbox(src, caption) {
+        if (!src) return;
+        $("lightbox-img").src = src;
+        $("lightbox-caption").textContent = caption || "";
+        $("lightbox").classList.remove("hidden");
+      }
+
+      $("vision-main-img").addEventListener("click", () => {
+        openLightbox($("vision-main-img").src, $("vision-banner-text").textContent);
+      });
+      $("approval-preview-img").addEventListener("click", () => {
+        openLightbox($("approval-preview-img").src, $("approval-action-name").textContent);
+      });
+      $("btn-close-lightbox").addEventListener("click", () => $("lightbox").classList.add("hidden"));
+      $("lightbox").addEventListener("click", (e) => {
+        if (e.target === $("lightbox")) $("lightbox").classList.add("hidden");
+      });
+
+      function renderSteps() {
+        const run = (state.status || {}).active_run;
+        const container = $("steps-list");
+        if (!run) {
+          $("run-id-badge").textContent = "无运行";
+          container.innerHTML = '<div style="color:var(--text-muted);font-size:12.5px;">暂无运行中的任务，点击底部「📝 新建/粘贴任务单」即可远程发起。</div>';
+          return;
+        }
+        $("run-id-badge").textContent = run.run_id + " · " + (run.task_sheet ? run.task_sheet.title : "");
+        const steps = Array.isArray(run.steps) ? run.steps : [];
+        const badgeClass = (st) => {
+          if (st === "completed") return "badge-ok";
+          if (st === "waiting_approval" || st === "escalated") return "badge-warn";
+          if (st === "failed" || st === "cancelled") return "badge-err";
+          if (st === "running") return "badge-info";
+          return "badge-muted";
+        };
+        container.innerHTML = steps.map((s) => {
+          const brickMeta = s.brick_id ? (s.brick_id + "." + (s.action || "")) : "待决策";
+          const errLine = s.error ? ('<div class="step-sub" style="color:#fca5a5;">⚠ ' + escapeHtml(s.error) + "</div>") : "";
+          return (
+            '<div class="step-item">' +
+              '<div style="min-width:0;flex:1;">' +
+                '<div class="step-title">#' + s.step_id + " " + escapeHtml(s.title) + "</div>" +
+                '<div class="step-sub mono">' + escapeHtml(brickMeta) + " · 尝试 " + (s.attempts || 0) + " 次" + (s.duration_ms ? (" · " + s.duration_ms + "ms") : "") + "</div>" +
+                errLine +
+              "</div>" +
+              '<span class="badge ' + badgeClass(s.status) + '">' + escapeHtml(s.status) + "</span>" +
+            "</div>"
+          );
+        }).join("");
+      }
+
+      function renderTimeline() {
+        const list = $("timeline-list");
+        let items = state.events.slice().reverse();
+        if (state.filter === "vision") {
+          items = items.filter((ev) => {
+            const d = ev.data || {};
+            return (
+              d.is_vision ||
+              d.brick_id === "vision_eye" ||
+              ev.event_type === "vision_ram_warning" ||
+              (d.annotated_image_id != null)
+            );
+          });
+        } else if (state.filter === "errors") {
+          items = items.filter((ev) => ev.level === "error" || ev.level === "warn" || (ev.data && ev.data.ok === false));
+        }
+
+        if (!items.length) {
+          list.innerHTML = '<div style="color:var(--text-muted);font-size:12.5px;">当前筛选条件下暂无诊断事件。</div>';
+          return;
+        }
+
+        list.innerHTML = items.slice(0, 120).map((ev) => {
+          const d = ev.data || {};
+          const lvl = ev.level || "info";
+          const ts = (ev.timestamp || "").replace("T", " ").replace("Z", "").slice(11, 19);
+          const stepChip = ev.step_id != null ? ('<span class="badge badge-muted">Step ' + ev.step_id + "</span>") : "";
+          const latChip = d.latency_ms != null ? ('<span class="badge badge-info mono">' + d.latency_ms + "ms</span>") : "";
+          const confChip = d.confidence != null ? ('<span class="badge badge-ok mono">conf ' + Number(d.confidence).toFixed(2) + "</span>") : "";
+          const polChip = d.policy_blocked ? '<span class="badge badge-err">策略拦截</span>' : "";
+          const hasData = d && Object.keys(d).length > 0;
+          const detailsHtml = hasData
+            ? ('<details class="event-details"><summary>展开原始 JSON / 积木输出与报错堆栈</summary><pre class="json-pre">' + escapeHtml(JSON.stringify(d, null, 2)) + "</pre></details>")
+            : "";
+          return (
+            '<article class="event-item level-' + escapeHtml(lvl) + '">' +
+              '<div class="event-head">' +
+                '<span class="mono">' + escapeHtml(ts || "--:--:--") + "</span>" +
+                '<span class="badge badge-muted mono">' + escapeHtml(ev.event_type || "event") + "</span>" +
+                stepChip + latChip + confChip + polChip +
+              "</div>" +
+              '<div class="event-msg">' + escapeHtml(ev.message || "") + "</div>" +
+              detailsHtml +
+            "</article>"
+          );
+        }).join("");
+      }
+
+      document.querySelectorAll(".filter-chip").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".filter-chip").forEach((b) => b.classList.remove("is-active"));
+          btn.classList.add("is-active");
+          state.filter = btn.dataset.filter || "all";
+          renderTimeline();
+        });
+      });
+
+      async function sendControl(command, payload) {
+        return await apiFetch("/api/control/" + encodeURIComponent(command), {
+          method: "POST",
+          body: JSON.stringify(payload || {})
+        });
+      }
+
+      $("btn-snapshot-now").addEventListener("click", async () => {
+        const btn = $("btn-snapshot-now");
+        btn.disabled = true;
+        try {
+          const res = await sendControl("snapshot_now", {});
+          showToast(res.ok === false ? ("截屏失败：" + (res.error || "")) : "📷 已获取最新屏幕标注图");
+          await refreshAll();
+        } catch (err) {
+          showToast("截屏请求失败：" + err.message);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      $("btn-approve").addEventListener("click", async () => {
+        const run = (state.status || {}).active_run;
+        if (!run) return;
+        try {
+          await sendControl("approve", {
+            run_id: run.run_id,
+            approved: true,
+            comment: ($("approval-comment-input").value || "").trim() || null
+          });
+          $("approval-comment-input").value = "";
+          showToast("✅ 已批准继续执行");
+          await refreshAll();
+        } catch (err) {
+          showToast("批准失败：" + err.message);
+        }
+      });
+
+      $("btn-reject").addEventListener("click", async () => {
+        const run = (state.status || {}).active_run;
+        if (!run) return;
+        try {
+          await sendControl("reject", {
+            run_id: run.run_id,
+            approved: false,
+            comment: ($("approval-comment-input").value || "").trim() || "手机端人工拒绝"
+          });
+          $("approval-comment-input").value = "";
+          showToast("❌ 已拒绝该高风险操作");
+          await refreshAll();
+        } catch (err) {
+          showToast("拒绝操作失败：" + err.message);
+        }
+      });
+
+      $("btn-emergency-stop").addEventListener("click", async () => {
+        const run = (state.status || {}).active_run;
+        try {
+          const res = await sendControl("cancel", { run_id: run ? run.run_id : null });
+          showToast(res.ok === false ? ("急停提示：" + (res.error || "当前无活跃任务")) : "🛑 已触发红色急停，任务已中止");
+          await refreshAll();
+        } catch (err) {
+          showToast("急停失败：" + err.message);
+        }
+      });
+
+      $("btn-new-task").addEventListener("click", () => $("task-modal").classList.remove("hidden"));
+      $("btn-close-task-modal").addEventListener("click", () => $("task-modal").classList.add("hidden"));
+      $("task-modal").addEventListener("click", (e) => {
+        if (e.target === $("task-modal")) $("task-modal").classList.add("hidden");
+      });
+
+      $("btn-fill-demo-task").addEventListener("click", () => {
+        $("task-json-input").value = JSON.stringify({
+          task_id: "mobile-scan-" + Date.now().toString().slice(-4),
+          title: "桌面状态与弹窗检查",
+          goal: "扫描当前桌面并检查是否存在阻断性弹窗",
+          steps: [
+            {
+              step_id: 1,
+              title: "盘点桌面状态",
+              instruction: "调用 vision_eye.scan_screen 盘点桌面快捷方式与当前窗口",
+              suggested_bricks: ["vision_eye"],
+              expected_output: "输出桌面软件与安全策略分类"
+            }
+          ]
+        }, null, 2);
+      });
+
+      $("btn-submit-task").addEventListener("click", async () => {
+        const raw = ($("task-json-input").value || "").trim();
+        if (!raw) {
+          showToast("请先粘贴任务单 JSON");
+          return;
+        }
+        const btn = $("btn-submit-task");
+        btn.disabled = true;
+        try {
+          const res = await sendControl("start_run", {
+            raw_input: raw,
+            mode: $("task-mode-select").value || "live"
+          });
+          if (res.ok === false) {
+            showToast("启动失败：" + (res.error || "任务单格式无效"));
+            return;
+          }
+          $("task-modal").classList.add("hidden");
+          showToast("🚀 任务已下发至本机执行");
+          await refreshAll();
+        } catch (err) {
+          showToast("启动任务失败：" + err.message);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      $("btn-copy-report").addEventListener("click", async () => {
+        const run = (state.status || {}).active_run;
+        const report = (run && run.final_report_markdown)
+          ? run.final_report_markdown
+          : ("# HollowExec 实时状态摘要\n\n- 当前状态：" + (run ? run.status : "空闲") + "\n- 最近事件数：" + state.events.length + "\n");
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(report);
+            showToast("📋 已复制云端汇报 Markdown");
+            return;
+          }
+        } catch (_) {}
+        $("report-textarea").value = report;
+        $("report-modal").classList.remove("hidden");
+      });
+
+      $("btn-close-report-modal").addEventListener("click", () => $("report-modal").classList.add("hidden"));
+      $("report-modal").addEventListener("click", (e) => {
+        if (e.target === $("report-modal")) $("report-modal").classList.add("hidden");
+      });
+
+      checkInitialSession();
+    })();
+  </script>
+</body>
+</html>
