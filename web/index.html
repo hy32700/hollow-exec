@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HollowExec · 空心执行器工作台</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28' fill='none'%3E%3Crect x='1' y='1' width='26' height='26' rx='6' fill='%230b1120'/%3E%3Crect x='3.5' y='3.5' width='21' height='21' rx='4.5' stroke='%2322d3ee' stroke-width='1.8' stroke-dasharray='4 2.5' opacity='0.65'/%3E%3Crect x='7.5' y='7.5' width='13' height='13' rx='2.8' stroke='%2322d3ee' stroke-width='2'/%3E%3Crect x='11.5' y='11.5' width='5' height='5' rx='1' fill='%2322d3ee'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Header Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand" id="brand-home" role="button" tabindex="0" title="返回任务执行台">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 28 28" fill="none">
+              <rect x="2.5" y="2.5" width="23" height="23" rx="5" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2.5" opacity="0.55" />
+              <rect x="7" y="7" width="14" height="14" rx="3" stroke="currentColor" stroke-width="2" />
+              <rect x="11.5" y="11.5" width="5" height="5" rx="1" fill="currentColor" />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <div class="brand-title">
+              <span class="brand-en">HollowExec</span>
+              <span class="brand-sep">·</span>
+              <span class="brand-zh">空心执行器</span>
+            </div>
+            <div class="brand-sub">Cloud Brain × Local Qwen3-8B Foreman</div>
+          </div>
+        </div>
+      </div>
+
+      <nav class="topnav" aria-label="主导航">
+        <button class="nav-tab is-active" data-view="workbench" id="nav-workbench" type="button">
+          <svg class="nav-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+          </svg>
+          <span>任务执行台</span>
+          <span class="nav-live-dot hidden" id="nav-run-indicator" title="当前有运行中的任务"></span>
+        </button>
+        <button class="nav-tab" data-view="bricks" id="nav-bricks" type="button">
+          <svg class="nav-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+          </svg>
+          <span>积木管理中心</span>
+          <span class="nav-count" id="nav-bricks-count">0</span>
+        </button>
+        <button class="nav-tab" data-view="history" id="nav-history" type="button">
+          <svg class="nav-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 3v18h18"></path>
+            <rect x="7" y="10" width="3" height="7" rx="0.5"></rect>
+            <rect x="12" y="6" width="3" height="11" rx="0.5"></rect>
+            <rect x="17" y="13" width="3" height="4" rx="0.5"></rect>
+          </svg>
+          <span>运行历史与 8B 评测</span>
+        </button>
+      </nav>
+
+      <div class="topbar-right">
+        <!-- Runtime Status Pill + Start/Stop -->
+        <div class="runtime-cluster" id="runtime-cluster" title="本地 llama-server (Qwen3-8B) 推理服务状态">
+          <span class="status-dot dot-offline" id="llama-status-dot"></span>
+          <div class="runtime-meta">
+            <span class="runtime-label">Qwen3-8B</span>
+            <span class="runtime-state" id="llama-status-text">检测中</span>
+          </div>
+          <button class="btn btn-xs btn-runtime" id="btn-runtime-toggle" type="button" disabled>启动</button>
+        </div>
+
+        <!-- Backend Mode Switch: Live 8B vs Mock -->
+        <div class="mode-switch" role="group" aria-label="执行模式切换">
+          <button class="mode-btn" data-mode="live" id="btn-mode-live" type="button" title="调用本地 Qwen3-8B llama-server 真实推理">
+            Live 8B
+          </button>
+          <button class="mode-btn is-active" data-mode="mock" id="btn-mode-mock" type="button" title="离线确定性演练模式（无需加载 8B 模型即可测试全流程）">
+            Mock 演练
+          </button>
+        </div>
+
+        <!-- Brick Count Badge -->
+        <button class="header-badge" id="btn-header-bricks" type="button" title="查看已加载积木">
+          <span class="badge-label">积木</span>
+          <span class="badge-value" id="header-bricks-count">0</span>
+        </button>
+
+        <!-- Theme Toggle -->
+        <button class="icon-btn" id="btn-theme-toggle" type="button" title="切换深色/浅色主题" aria-label="切换深色或浅色主题">
+          <svg id="icon-sun" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg id="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Compact System Telemetry Bar -->
+    <div class="telemetry-bar">
+      <div class="telemetry-items">
+        <div class="telemetry-item">
+          <span class="telemetry-key">API 服务</span>
+          <span class="telemetry-val" id="telemetry-api">连接中…</span>
+        </div>
+        <div class="telemetry-sep"></div>
+        <div class="telemetry-item">
+          <span class="telemetry-key">硬件加速</span>
+          <span class="telemetry-val" id="telemetry-gpu">检测中…</span>
+        </div>
+        <div class="telemetry-sep"></div>
+        <div class="telemetry-item telemetry-model">
+          <span class="telemetry-key">本地权重</span>
+          <span class="telemetry-val mono" id="telemetry-model" title="">--</span>
+        </div>
+      </div>
+      <div class="telemetry-actions">
+        <span class="telemetry-mode-hint" id="telemetry-mode-hint">当前模式：Mock 演练</span>
+        <button class="btn-link" id="btn-refresh-health" type="button">刷新状态</button>
+      </div>
+    </div>
+
+    <!-- Main Content Container -->
+    <main class="main-container">
+      <!-- ==================== VIEW 1: TASK WORKBENCH ==================== -->
+      <section class="view-section is-active" id="view-workbench" aria-label="任务执行台">
+        <div class="workbench-grid">
+          <!-- Left Column: Prompt + Task Input -->
+          <div class="workbench-left">
+            <!-- Step 1: Cloud Brain Prompt Panel -->
+            <div class="panel panel-accent">
+              <div class="panel-header">
+                <div class="panel-title-row">
+                  <span class="step-tag">STEP 1</span>
+                  <h2 class="panel-title">云端大脑协作提示词</h2>
+                </div>
+                <span class="pill pill-cyan">动态注入积木与免费额度</span>
+              </div>
+              <p class="panel-desc">
+                将当前已安装积木清单、驱动通道与免费额度规则（如 WorkBuddy 免费积分）一键喂给云端大模型，生成标准可执行任务单。
+              </p>
+              <div class="prompt-action-stack">
+                <button class="btn btn-primary btn-block" id="btn-copy-cloud-prompt" type="button">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                  </svg>
+                  <span>一键复制云端大脑提示词（含积木与免费额度清单）</span>
+                </button>
+                <button class="btn btn-ghost btn-sm" id="btn-preview-cloud-prompt" type="button">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                  </svg>
+                  <span>预览提示词</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Step 2: Task Sheet Input Panel -->
+            <div class="panel panel-grow">
+              <div class="panel-header">
+                <div class="panel-title-row">
+                  <span class="step-tag">STEP 2</span>
+                  <h2 class="panel-title">任务单输入</h2>
+                </div>
+                <span class="parse-indicator" id="task-parse-indicator">支持 Markdown / JSON</span>
+              </div>
+
+              <div class="input-toolbar">
+                <button class="btn btn-subtle btn-xs" id="btn-fill-sample" type="button">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                  </svg>
+                  <span>填入示例任务单（WorkBuddy + 浏览器 + 文档）</span>
+                </button>
+                <button class="btn btn-ghost btn-xs" id="btn-clear-input" type="button">清空</button>
+              </div>
+
+              <div class="textarea-wrap">
+                <textarea
+                  id="task-input"
+                  class="code-textarea"
+                  spellcheck="false"
+                  placeholder="粘贴云端大脑返回的 Markdown 任务单（含 ```json 代码块）或纯 JSON 任务单…&#10;&#10;提示：按 Ctrl + Enter 可直接启动执行；也可直接拖入 .md / .json 文件。"
+                ></textarea>
+              </div>
+
+              <div class="run-controls">
+                <div class="run-controls-left">
+                  <button class="btn btn-emerald" id="btn-start-run" type="button">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                      <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                    </svg>
+                    <span>启动执行</span>
+                  </button>
+                  <button class="btn btn-danger-outline" id="btn-stop-run" type="button" disabled>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                      <rect x="6" y="6" width="12" height="12" rx="1.5"></rect>
+                    </svg>
+                    <span>停止</span>
+                  </button>
+                </div>
+                <span class="kbd-hint">Ctrl + Enter</span>
+              </div>
+            </div>
+
+            <!-- Active Run Meta Summary -->
+            <div class="panel run-summary-panel hidden" id="active-run-summary">
+              <div class="panel-header">
+                <h3 class="panel-title">当前任务概览</h3>
+                <button class="mono-chip" id="btn-copy-run-id" type="button" title="点击复制 Run ID">--</button>
+              </div>
+              <div class="run-meta-title" id="summary-task-title">--</div>
+              <div class="run-meta-goal" id="summary-task-goal">--</div>
+              <div class="progress-wrap">
+                <div class="progress-meta">
+                  <span id="summary-step-progress">0 / 0 步骤</span>
+                  <span class="mono" id="summary-duration">--</span>
+                </div>
+                <div class="progress-track">
+                  <div class="progress-fill" id="summary-progress-fill" style="width: 0%"></div>
+                </div>
+              </div>
+              <div class="artifacts-block hidden" id="summary-artifacts-block">
+                <div class="artifacts-label">产出工件 (Artifacts)</div>
+                <div class="artifact-chips" id="summary-artifact-chips"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Risk Banner + Live Step Timeline + Final Report -->
+          <div class="workbench-right">
+            <!-- High-Visibility Risk Approval Banner -->
+            <div class="approval-banner hidden" id="approval-banner" role="alert" aria-live="assertive">
+              <div class="approval-banner-head">
+                <div class="approval-title-group">
+                  <span class="approval-pulse-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                      <line x1="12" y1="9" x2="12" y2="13"></line>
+                      <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                    </svg>
+                  </span>
+                  <div>
+                    <div class="approval-kicker">RISK GATE · 高风险操作等待人工审批</div>
+                    <h3 class="approval-heading" id="approval-heading">步骤待确认</h3>
+                  </div>
+                </div>
+                <span class="pill pill-amber">waiting_approval</span>
+              </div>
+
+              <div class="approval-meta-grid">
+                <div class="approval-kv">
+                  <span class="approval-k">目标积木 (brick_id)</span>
+                  <span class="approval-v mono" id="approval-brick-id">--</span>
+                </div>
+                <div class="approval-kv">
+                  <span class="approval-k">拟执行动作 (action)</span>
+                  <span class="approval-v mono" id="approval-action">--</span>
+                </div>
+                <div class="approval-kv">
+                  <span class="approval-k">所属步骤 (step_id)</span>
+                  <span class="approval-v mono" id="approval-step-id">--</span>
+                </div>
+              </div>
+
+              <div class="approval-risk-box">
+                <div class="approval-risk-label">8B 风险评估说明 (risk_note)</div>
+                <div class="approval-risk-text" id="approval-risk-note">--</div>
+              </div>
+
+              <div class="approval-params-wrap">
+                <div class="approval-params-head">
+                  <span>拟传入参数 (params)</span>
+                  <button class="btn-link" id="btn-copy-approval-params" type="button">复制参数 JSON</button>
+                </div>
+                <pre class="code-block" id="approval-params-json">{}</pre>
+              </div>
+
+              <div class="approval-comment-row">
+                <input
+                  type="text"
+                  id="approval-comment-input"
+                  class="text-input"
+                  placeholder="审批备注（可选，例如：确认仅作用于 workspace 目录 / 拒绝原因…）"
+                />
+              </div>
+
+              <div class="approval-actions">
+                <button class="btn btn-emerald" id="btn-approve-yes" type="button">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                  </svg>
+                  <span>批准执行</span>
+                </button>
+                <button class="btn btn-danger" id="btn-approve-no" type="button">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                  </svg>
+                  <span>拒绝并中断/上报</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Execution Timeline Panel -->
+            <div class="panel timeline-panel">
+              <div class="panel-header">
+                <div class="panel-title-row">
+                  <h2 class="panel-title">实时执行时间线</h2>
+                  <span class="pill pill-muted" id="run-status-pill">待命</span>
+                </div>
+                <div class="timeline-tools">
+                  <button class="btn btn-ghost btn-xs hidden" id="btn-toggle-all-json" type="button">展开全部 JSON</button>
+                  <button class="btn btn-ghost btn-xs hidden" id="btn-toggle-events" type="button">事件流 (0)</button>
+                </div>
+              </div>
+
+              <!-- Empty State Onboarding -->
+              <div class="empty-stage" id="timeline-empty">
+                <div class="empty-blueprint">
+                  <div class="bp-node">
+                    <span class="bp-idx">01</span>
+                    <div class="bp-title">云端大脑出单</div>
+                    <div class="bp-sub">复制左侧提示词，将当前积木与免费额度告知云端大模型</div>
+                  </div>
+                  <div class="bp-arrow" aria-hidden="true">→</div>
+                  <div class="bp-node">
+                    <span class="bp-idx">02</span>
+                    <div class="bp-title">8B 监工调度</div>
+                    <div class="bp-sub">本地 Qwen3-8B 按需加载积木、解析参数、自动容错重试</div>
+                  </div>
+                  <div class="bp-arrow" aria-hidden="true">→</div>
+                  <div class="bp-node">
+                    <span class="bp-idx">03</span>
+                    <div class="bp-title">审批与回报</div>
+                    <div class="bp-sub">高风险动作自动拦截审批，完工输出结构化执行汇报</div>
+                  </div>
+                </div>
+                <p class="empty-tip">点击左侧「填入示例任务单」并「启动执行」，即可在 Mock 演练模式立即体验完整调度与审批闭环。</p>
+              </div>
+
+              <!-- Dynamic Step Timeline List -->
+              <div class="timeline-list hidden" id="timeline-list"></div>
+
+              <!-- Collapsible Event Stream Drawer -->
+              <div class="events-drawer hidden" id="events-drawer">
+                <div class="events-drawer-head">
+                  <span>引擎事件日志 (Events)</span>
+                  <span class="mono" id="events-count-label">0 条</span>
+                </div>
+                <div class="events-list" id="events-list"></div>
+              </div>
+            </div>
+
+            <!-- Final Execution Report Panel -->
+            <div class="panel report-panel hidden" id="final-report-panel">
+              <div class="panel-header">
+                <div class="panel-title-row">
+                  <span class="report-status-icon" id="report-status-icon" aria-hidden="true">✓</span>
+                  <h2 class="panel-title">执行汇报（一键复制贴回云端大脑）</h2>
+                </div>
+                <div class="report-actions">
+                  <div class="segmented-mini" role="group" aria-label="汇报视图切换">
+                    <button class="seg-mini-btn is-active" data-report-mode="rendered" id="btn-report-rendered" type="button">渲染视图</button>
+                    <button class="seg-mini-btn" data-report-mode="raw" id="btn-report-raw" type="button">原始 Markdown</button>
+                  </div>
+                  <button class="btn btn-primary btn-sm" id="btn-copy-report" type="button">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                    </svg>
+                    <span>一键复制汇报</span>
+                  </button>
+                </div>
+              </div>
+              <div class="report-rendered markdown-body" id="report-rendered-view"></div>
+              <pre class="code-block report-raw hidden" id="report-raw-view"></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 2: BRICK STUDIO ==================== -->
+      <section class="view-section" id="view-bricks" aria-label="积木管理中心">
+        <div class="studio-header panel">
+          <div class="studio-header-main">
+            <div>
+              <h2 class="section-heading">积木管理中心 (Brick Studio)</h2>
+              <p class="section-sub">管理所有已注册的打工仔 AI 积木与本地同步工具积木，支持热重载、实时健康检测与新软件一键打包。</p>
+            </div>
+            <div class="studio-toolbar">
+              <div class="search-box">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input type="search" id="brick-search-input" class="search-input" placeholder="筛选积木名 / 关键词 / 动作…" />
+              </div>
+              <button class="btn btn-subtle btn-sm" id="btn-reload-bricks" type="button">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="23 4 23 10 17 10"></polyline>
+                  <polyline points="1 20 1 14 7 14"></polyline>
+                  <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                </svg>
+                <span>热重载积木</span>
+              </button>
+              <button class="btn btn-primary btn-sm" id="btn-copy-plugin-prompt" type="button">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                </svg>
+                <span>一键复制「新软件打包提示词」</span>
+              </button>
+              <button class="btn btn-ghost btn-sm" id="btn-preview-plugin-prompt" type="button">预览</button>
+            </div>
+          </div>
+
+          <div class="studio-stats" id="brick-stats-bar">
+            <div class="stat-chip">
+              <span class="stat-k">已注册积木</span>
+              <span class="stat-v mono" id="stat-bricks-total">0</span>
+            </div>
+            <div class="stat-chip">
+              <span class="stat-k">健康可用</span>
+              <span class="stat-v mono text-emerald" id="stat-bricks-ok">0</span>
+            </div>
+            <div class="stat-chip">
+              <span class="stat-k">打工仔 AI 积木</span>
+              <span class="stat-v mono text-amber" id="stat-bricks-worker">0</span>
+            </div>
+            <div class="stat-chip">
+              <span class="stat-k">同步工具积木</span>
+              <span class="stat-v mono text-cyan" id="stat-bricks-tool">0</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Group 1: Worker-AI Bricks -->
+        <div class="brick-group">
+          <div class="brick-group-head">
+            <div class="brick-group-title-wrap">
+              <span class="group-bar bar-amber"></span>
+              <h3 class="brick-group-title">打工仔 AI 积木 (Worker-AI)</h3>
+              <span class="pill pill-emerald">优先消耗免费积分额度</span>
+            </div>
+            <span class="brick-group-count mono" id="worker-bricks-count">0 个</span>
+          </div>
+          <div class="brick-grid brick-grid-worker" id="worker-bricks-grid"></div>
+        </div>
+
+        <!-- Group 2: Tool Bricks -->
+        <div class="brick-group">
+          <div class="brick-group-head">
+            <div class="brick-group-title-wrap">
+              <span class="group-bar bar-cyan"></span>
+              <h3 class="brick-group-title">同步工具积木 (Tool Bricks)</h3>
+              <span class="pill pill-muted">本地零成本直驱</span>
+            </div>
+            <span class="brick-group-count mono" id="tool-bricks-count">0 个</span>
+          </div>
+          <div class="brick-grid" id="tool-bricks-grid"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 3: HISTORY & BENCHMARKS ==================== -->
+      <section class="view-section" id="view-history" aria-label="运行历史与 8B 评测">
+        <!-- 5-Dimension Benchmark Panel -->
+        <div class="panel benchmark-panel">
+          <div class="panel-header">
+            <div>
+              <h2 class="section-heading">8B 执行器 5 维度定量评测（原版 Qwen3-8B vs 微调版 Executor-8B）</h2>
+              <p class="section-sub">对比本地 Qwen3-8B 在 JSON 协议严格遵循、零样本未见积木泛化、容错自纠与高风险审批拦截五个维度的能力提升。</p>
+            </div>
+            <div class="benchmark-head-actions">
+              <div class="legend-group" id="benchmark-legend">
+                <span class="legend-item"><span class="legend-swatch swatch-base"></span>原版 Qwen3-8B</span>
+                <span class="legend-item"><span class="legend-swatch swatch-ft"></span>微调版 Executor-8B</span>
+              </div>
+              <button class="btn btn-subtle btn-xs" id="btn-refresh-benchmarks" type="button">刷新评测</button>
+            </div>
+          </div>
+
+          <!-- KPI Strip (when available) -->
+          <div class="benchmark-kpis hidden" id="benchmark-kpis"></div>
+
+          <!-- Chart Container -->
+          <div class="benchmark-chart-wrap hidden" id="benchmark-chart-wrap"></div>
+
+          <!-- Graceful Empty Placeholder (when results.json missing) -->
+          <div class="benchmark-empty" id="benchmark-empty">
+            <div class="benchmark-empty-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M3 3v18h18"></path>
+                <rect x="7" y="10" width="3" height="7" rx="0.5"></rect>
+                <rect x="12" y="6" width="3" height="11" rx="0.5"></rect>
+                <rect x="17" y="12" width="3" height="5" rx="0.5"></rect>
+              </svg>
+            </div>
+            <div class="benchmark-empty-body">
+              <h3 class="benchmark-empty-title">尚未检测到评测结果（Run Colab evaluation to populate）</h3>
+              <p class="benchmark-empty-desc">
+                未找到 <code>training/benchmark/results.json</code>。完成 Google Colab LoRA 微调与评测，或在本地运行评测脚本后即可自动呈现 5 维对比柱状图。
+              </p>
+              <div class="benchmark-empty-steps">
+                <div class="bench-step-pill"><span class="mono">1.</span> 在 Colab 打开并运行 <code>training/colab_finetune.ipynb</code></div>
+                <div class="bench-step-pill"><span class="mono">2.</span> 或本地执行 <code>python training/benchmark/eval_executor.py</code></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Run History Panel -->
+        <div class="panel history-panel">
+          <div class="panel-header">
+            <div class="panel-title-row">
+              <h2 class="section-heading">历史运行记录</h2>
+              <span class="pill pill-muted mono" id="history-total-pill">0 条</span>
+            </div>
+            <div class="history-controls">
+              <div class="filter-pills" id="history-filter-pills" role="group" aria-label="按状态筛选历史">
+                <button class="filter-pill is-active" data-status="all" type="button">全部</button>
+                <button class="filter-pill" data-status="completed" type="button">已完成</button>
+                <button class="filter-pill" data-status="running" type="button">运行中</button>
+                <button class="filter-pill" data-status="waiting_approval" type="button">待审批</button>
+                <button class="filter-pill" data-status="failed" type="button">失败/取消</button>
+              </div>
+              <button class="btn btn-subtle btn-xs" id="btn-refresh-history" type="button">刷新历史</button>
+            </div>
+          </div>
+
+          <div class="history-table-wrap">
+            <table class="data-table" id="history-table">
+              <thead>
+                <tr>
+                  <th>Run ID</th>
+                  <th>任务标题</th>
+                  <th>模式</th>
+                  <th>状态</th>
+                  <th>步骤进度</th>
+                  <th>时间</th>
+                  <th class="col-right">操作</th>
+                </tr>
+              </thead>
+              <tbody id="history-tbody">
+                <tr>
+                  <td colspan="7" class="table-empty">正在加载历史记录…</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Prompt Preview Modal -->
+  <div class="modal-backdrop hidden" id="prompt-modal" role="dialog" aria-modal="true" aria-labelledby="prompt-modal-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="prompt-modal-title">提示词预览</h3>
+          <div class="modal-subtitle mono" id="prompt-modal-meta">--</div>
+        </div>
+        <button class="icon-btn" id="btn-close-prompt-modal" type="button" aria-label="关闭弹窗">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <pre class="code-block modal-prompt-pre" id="prompt-modal-content">加载中…</pre>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost btn-sm" id="btn-modal-refresh-prompt" type="button">重新拉取</button>
+        <button class="btn btn-primary btn-sm" id="btn-modal-copy-prompt" type="button">复制到剪贴板</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "_comment": "HollowExec MCP Bridge configuration (stdio JSON-RPC 2.0). Copy to servers.local.json or edit directly and set enabled=true to activate a server.",
+  "servers": {
+    "example_filesystem": {
+      "enabled": false,
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "E:\\local ai\\hollow-exec\\workspace"],
+      "env": {},
+      "description": "Example official MCP filesystem server scoped to HollowExec workspace (set enabled=true to activate)."
+    },
+    "example_python_mcp": {
+      "enabled": false,
+      "transport": "stdio",
+      "command": "python",
+      "args": ["-m", "your_mcp_server"],
+      "env": {},
+      "description": "Example custom Python stdio MCP server template."
+    }
+  }
+}

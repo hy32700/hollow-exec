@@ -1,0 +1,12 @@
+{
+  "cli_command": [
+    "node",
+    "E:\\local ai\\hollow-exec\\runtime\\codebuddy-cli\\node_modules\\@tencent-ai\\codebuddy-code\\bin\\codebuddy"
+  ],
+  "cli_args_template": [
+    "-p",
+    "-y",
+    "{prompt}"
+  ],
+  "desktop_exe_path": "E:\\WB\\WorkBuddy\\WorkBuddy.exe"
+}

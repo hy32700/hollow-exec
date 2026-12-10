@@ -1,0 +1,203 @@
+{
+  "brick_id": "desktop_uia",
+  "name": "Windows UIA 桌面控件驱动",
+  "version": "1.0.0",
+  "brick_type": "tool_brick",
+  "driver_mode": "uia",
+  "cost_tier": "local_zero",
+  "description": "零显存占用的轻量级 Windows UIAutomation 控件树驱动：不依赖视觉大模型截图，优先使用 uiautomation/pywinauto 并内置零依赖 Windows PowerShell .NET System.Windows.Automation 兜底，支持窗口枚举、控件树检查、聚焦、文本框输入与受控点击。",
+  "keywords": [
+    "desktop",
+    "window",
+    "ui",
+    "uia",
+    "gui",
+    "control",
+    "button",
+    "click",
+    "focus",
+    "text",
+    "windows",
+    "桌面",
+    "窗口",
+    "控件",
+    "按钮",
+    "点击",
+    "聚焦",
+    "输入",
+    "界面"
+  ],
+  "timeout_seconds": 45,
+  "actions": [
+    {
+      "name": "list_windows",
+      "description": "枚举当前 Windows 桌面顶层窗口（返回标题、句柄、进程名、PID、窗口类名与坐标）。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "title_contains": {
+            "type": "string",
+            "description": "可选窗口标题子串过滤（忽略大小写）"
+          },
+          "process_name": {
+            "type": "string",
+            "description": "可选进程名子串过滤（如 'WorkBuddy'、'notepad'）"
+          },
+          "include_minimized": {
+            "type": "boolean",
+            "default": true
+          },
+          "max_windows": {
+            "type": "integer",
+            "default": 50
+          }
+        }
+      }
+    },
+    {
+      "name": "inspect_window_controls",
+      "description": "提取目标窗口的精简 UIA 控件树（控件类型、名称、AutomationId），零视觉显存开销。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "window_title": {
+            "type": "string",
+            "description": "窗口标题子串匹配"
+          },
+          "handle": {
+            "type": "integer",
+            "description": "可选精确窗口句柄 HWND"
+          },
+          "process_name": {
+            "type": "string",
+            "description": "可选进程名过滤"
+          },
+          "max_depth": {
+            "type": "integer",
+            "description": "控件树最大遍历深度",
+            "default": 5
+          },
+          "max_controls": {
+            "type": "integer",
+            "description": "最多返回的控件数量",
+            "default": 120
+          },
+          "control_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "可选仅保留指定控件类型（如 ['Button', 'Edit', 'Document']）"
+          }
+        }
+      }
+    },
+    {
+      "name": "focus_window",
+      "description": "将指定桌面窗口还原并置顶聚焦。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "window_title": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "integer"
+          },
+          "process_name": {
+            "type": "string"
+          },
+          "restore_if_minimized": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      }
+    },
+    {
+      "name": "set_control_text",
+      "description": "向指定窗口内的输入框控件填入文本（优先使用 UIA ValuePattern，不支持时可选剪贴板粘贴）。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "window_title": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "integer"
+          },
+          "process_name": {
+            "type": "string"
+          },
+          "control_name": {
+            "type": "string",
+            "description": "目标控件名称子串"
+          },
+          "automation_id": {
+            "type": "string",
+            "description": "目标控件 AutomationId 精确匹配"
+          },
+          "control_type": {
+            "type": "string",
+            "description": "目标控件类型（如 'Edit'、'Document'）"
+          },
+          "text": {
+            "type": "string",
+            "description": "要输入的文本内容"
+          },
+          "use_clipboard_paste": {
+            "type": "boolean",
+            "description": "当控件不支持 ValuePattern（如 Electron 富文本框）时使用剪贴板 Ctrl+V 粘贴",
+            "default": false
+          },
+          "press_enter": {
+            "type": "boolean",
+            "description": "输入后是否按回车键（默认 false）",
+            "default": false
+          }
+        },
+        "required": ["text"]
+      }
+    },
+    {
+      "name": "click_control",
+      "description": "点击或触发目标窗口内的指定 UI 控件（高风险：点击按钮可能触发发送、删除或提交，需人工确认）。",
+      "risk_level": "confirm",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "window_title": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "integer"
+          },
+          "process_name": {
+            "type": "string"
+          },
+          "control_name": {
+            "type": "string",
+            "description": "目标控件名称子串"
+          },
+          "automation_id": {
+            "type": "string",
+            "description": "目标控件 AutomationId 精确匹配"
+          },
+          "control_type": {
+            "type": "string",
+            "description": "目标控件类型（如 'Button'、'MenuItem'）"
+          },
+          "invoke_only": {
+            "type": "boolean",
+            "description": "为 true 时仅调用 UIA Invoke/Toggle/Selection 模式而不移动真实鼠标",
+            "default": false
+          }
+        }
+      }
+    }
+  ]
+}

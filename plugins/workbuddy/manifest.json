@@ -1,0 +1,146 @@
+{
+  "brick_id": "workbuddy",
+  "name": "腾讯 WorkBuddy 打工仔 AI",
+  "version": "1.0.0",
+  "brick_type": "worker_ai_brick",
+  "driver_mode": "dual_cli_uia",
+  "cost_tier": "free_quota",
+  "description": "腾讯 WorkBuddy 异步打工仔 AI 积木（消耗每月免费积分，替云端大脑分担耗时的起草、调研、编码与文档整理）。支持双通道驱动：优先调用 CodeBuddy CLI 非交互执行，CLI 不可用时自动降级通过 desktop_uia 驱动本地 WorkBuddy 桌面客户端并在 workspace/dropoff/workbuddy/<job_id>/ 回收交付产物。",
+  "keywords": [
+    "workbuddy",
+    "codebuddy",
+    "worker",
+    "delegate",
+    "draft",
+    "coding",
+    "research",
+    "free_quota",
+    "腾讯",
+    "打工仔",
+    "派活",
+    "免费额度",
+    "免费积分",
+    "起草",
+    "撰写",
+    "整理",
+    "生成代码",
+    "调研"
+  ],
+  "timeout_seconds": 300,
+  "actions": [
+    {
+      "name": "dispatch_task",
+      "description": "将起草、调研、编码或文档整理子任务异步派发给 WorkBuddy（消耗免费额度），产物统一隔离保存至 workspace/dropoff/workbuddy/<job_id>/。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "description": "派发给 WorkBuddy 的具体任务提示词（适配器会自动追加 dropoff 输出目录约束）"
+          },
+          "job_id": {
+            "type": "string",
+            "description": "可选自定义任务 ID（仅允许字母/数字/下划线/连字符，省略时自动生成）"
+          },
+          "expected_files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "可选期望产出的文件名列表（如 ['report.md', 'analysis.py']）"
+          },
+          "context_files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "可选需复制到本次 job_dir 供 WorkBuddy 参考的工作区文件路径"
+          },
+          "channel": {
+            "type": "string",
+            "enum": ["auto", "cli", "uia"],
+            "description": "驱动通道：auto（优先 CLI，失败降级 UIA）、cli 或 uia",
+            "default": "auto"
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "description": "最长等待秒数（默认 180，最大 600）",
+            "default": 180
+          },
+          "poll_interval_seconds": {
+            "type": "number",
+            "description": "UIA 通道轮询 dropoff 目录的间隔秒数",
+            "default": 2.0
+          },
+          "auto_launch_desktop": {
+            "type": "boolean",
+            "description": "UIA 通道下若 WorkBuddy 窗口未打开，是否尝试自动启动桌面端",
+            "default": false
+          }
+        },
+        "required": ["prompt"]
+      }
+    },
+    {
+      "name": "check_job_artifacts",
+      "description": "查看指定 WorkBuddy 任务（或全部最近任务）的执行状态与 workspace/dropoff/workbuddy/<job_id>/ 中产出的文件及文本预览。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "description": "可选任务 ID；省略时列出最近全部 WorkBuddy 任务"
+          },
+          "include_previews": {
+            "type": "boolean",
+            "description": "是否为文本/Markdown/JSON/代码类产物附带内容预览",
+            "default": true
+          },
+          "max_preview_chars": {
+            "type": "integer",
+            "default": 4000
+          }
+        }
+      }
+    },
+    {
+      "name": "dispatch_system_task",
+      "description": "派发需要 WorkBuddy 读取或修改 workspace 外部目录文件的系统级任务（高风险，需人工确认）。",
+      "risk_level": "confirm",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "description": "系统级任务说明"
+          },
+          "target_dir": {
+            "type": "string",
+            "description": "允许 WorkBuddy 操作的目标外部目录绝对路径"
+          },
+          "job_id": {
+            "type": "string"
+          },
+          "expected_files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "channel": {
+            "type": "string",
+            "enum": ["auto", "cli", "uia"],
+            "default": "auto"
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "default": 240
+          }
+        },
+        "required": ["prompt", "target_dir"]
+      }
+    }
+  ]
+}

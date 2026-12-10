@@ -1,0 +1,240 @@
+{
+  "brick_id": "core_os",
+  "name": "系统文件与脚本执行器",
+  "version": "1.0.0",
+  "brick_type": "tool_brick",
+  "driver_mode": "python",
+  "cost_tier": "local_zero",
+  "description": "本地零成本文件系统与脚本执行积木：支持工作区目录浏览、UTF-8 文本读写、受控删除、工作区 Python 脚本运行以及带超时保护的 PowerShell 命令执行。",
+  "keywords": [
+    "file",
+    "dir",
+    "folder",
+    "read",
+    "write",
+    "delete",
+    "powershell",
+    "python",
+    "script",
+    "shell",
+    "文件",
+    "目录",
+    "读写",
+    "写入",
+    "读取",
+    "删除",
+    "脚本",
+    "命令",
+    "汇总"
+  ],
+  "timeout_seconds": 60,
+  "actions": [
+    {
+      "name": "list_dir",
+      "description": "列出指定目录（默认相对于 workspace_dir）下的文件与子目录。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "目录路径（相对路径默认基于 workspace_dir，默认为 '.'）",
+            "default": "."
+          },
+          "recursive": {
+            "type": "boolean",
+            "description": "是否递归遍历子目录",
+            "default": false
+          },
+          "pattern": {
+            "type": "string",
+            "description": "可选文件名 glob 过滤（如 '*.md' 或 '*.json'）"
+          },
+          "max_entries": {
+            "type": "integer",
+            "description": "最多返回条目数（防止大目录溢出上下文）",
+            "default": 200
+          }
+        }
+      }
+    },
+    {
+      "name": "read_file",
+      "description": "以 UTF-8 读取文本文件内容，支持按行截取与最大字符截断。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "文件路径（相对路径默认基于 workspace_dir）"
+          },
+          "encoding": {
+            "type": "string",
+            "description": "首选编码，默认 utf-8",
+            "default": "utf-8"
+          },
+          "start_line": {
+            "type": "integer",
+            "description": "可选起始行号（从 1 开始）"
+          },
+          "end_line": {
+            "type": "integer",
+            "description": "可选结束行号（含该行）"
+          },
+          "max_chars": {
+            "type": "integer",
+            "description": "最多返回字符数",
+            "default": 50000
+          }
+        },
+        "required": ["path"]
+      }
+    },
+    {
+      "name": "write_file",
+      "description": "在 workspace_dir 工作区内部安全写入或追加 UTF-8 文本文件（禁止写入工作区外路径；如需写工作区外请改用 overwrite_outside_workspace）。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "工作区内的目标路径（如 'outputs/summary.md'）"
+          },
+          "content": {
+            "type": "string",
+            "description": "要写入的 UTF-8 文本内容"
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["overwrite", "append"],
+            "description": "写入模式：overwrite 覆盖，append 追加",
+            "default": "overwrite"
+          },
+          "encoding": {
+            "type": "string",
+            "default": "utf-8"
+          },
+          "create_dirs": {
+            "type": "boolean",
+            "description": "父目录不存在时是否自动创建",
+            "default": true
+          }
+        },
+        "required": ["path", "content"]
+      }
+    },
+    {
+      "name": "overwrite_outside_workspace",
+      "description": "在 workspace_dir 外部路径写入或覆盖文件（高风险，需人工确认）。",
+      "risk_level": "confirm",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "绝对目标文件路径"
+          },
+          "content": {
+            "type": "string",
+            "description": "要写入的文本内容"
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["overwrite", "append"],
+            "default": "overwrite"
+          },
+          "encoding": {
+            "type": "string",
+            "default": "utf-8"
+          },
+          "create_dirs": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": ["path", "content"]
+      }
+    },
+    {
+      "name": "delete_path",
+      "description": "删除指定文件或目录（高风险不可逆操作，需人工确认）。",
+      "risk_level": "confirm",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "要删除的文件或目录路径（相对路径默认基于 workspace_dir）"
+          },
+          "recursive": {
+            "type": "boolean",
+            "description": "删除非空目录时必须设为 true",
+            "default": false
+          }
+        },
+        "required": ["path"]
+      }
+    },
+    {
+      "name": "run_powershell",
+      "description": "在 Windows PowerShell 5.1 中执行命令，强制 UTF-8 输出并带超时保护（高风险，需人工确认）。",
+      "risk_level": "confirm",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "PowerShell 5.1 命令（禁止使用 &&，请用 ; 分隔）"
+          },
+          "cwd": {
+            "type": "string",
+            "description": "工作目录，默认 workspace_dir"
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "description": "超时秒数（默认 30，最大 300）",
+            "default": 30
+          }
+        },
+        "required": ["command"]
+      }
+    },
+    {
+      "name": "run_python_script",
+      "description": "在工作区上下文中运行 Python 脚本（支持工作区内 script_path 或内联 code，强制 UTF-8 与超时保护，缓存目录严格位于 E 盘 runtime）。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "script_path": {
+            "type": "string",
+            "description": "工作区内的 .py 脚本路径（与 code 二选一）"
+          },
+          "code": {
+            "type": "string",
+            "description": "内联 Python 代码字符串（与 script_path 二选一）"
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "传递给脚本的命令行参数列表",
+            "default": []
+          },
+          "cwd": {
+            "type": "string",
+            "description": "工作目录（必须位于 workspace_dir 内，默认 workspace_dir）"
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "description": "超时秒数（默认 45，最大 300）",
+            "default": 45
+          }
+        }
+      }
+    }
+  ]
+}

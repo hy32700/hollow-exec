@@ -1,0 +1,19 @@
+# Optional Python dependencies for HollowExec software bricks (plugins/)
+# Install into E:\local ai\hollow-exec\runtime\python-env with PIP_CACHE_DIR on E: drive:
+#   $env:PIP_CACHE_DIR = "E:\local ai\hollow-exec\runtime\cache\pip"
+#   $env:PLAYWRIGHT_BROWSERS_PATH = "E:\local ai\hollow-exec\runtime\playwright"
+#   pip install -r plugins/requirements-bricks.txt
+
+# office_docs brick
+python-docx>=1.1.0
+openpyxl>=3.1.2
+pypdf>=4.2.0
+python-pptx>=0.6.23
+
+# dedicated_browser brick (uses system Edge/Chrome executable_path; zero C: browser downloads)
+playwright>=1.45.0
+httpx>=0.27.0
+
+# desktop_uia brick (optional — built-in PowerShell .NET UIAutomation works with zero packages)
+uiautomation>=2.0.18; sys_platform == "win32"
+pywinauto>=0.6.8; sys_platform == "win32"

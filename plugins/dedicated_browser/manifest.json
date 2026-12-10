@@ -1,0 +1,194 @@
+{
+  "brick_id": "dedicated_browser",
+  "name": "专用研究浏览器 (CDP/Edge)",
+  "version": "1.0.0",
+  "brick_type": "tool_brick",
+  "driver_mode": "cdp",
+  "cost_tier": "local_zero",
+  "description": "双模式专用调研浏览器积木：优先连接已有浏览器 CDP 端口（默认 http://127.0.0.1:9222），或通过 Playwright 复用系统 Edge/Chrome（零 C 盘下载，PLAYWRIGHT_BROWSERS_PATH 固定在 E 盘 runtime/playwright），支持网页正文/链接/表格提取、页内搜索、表单填写与工作区安全下载。",
+  "keywords": [
+    "browser",
+    "web",
+    "url",
+    "http",
+    "https",
+    "page",
+    "extract",
+    "search",
+    "form",
+    "download",
+    "cdp",
+    "edge",
+    "chrome",
+    "playwright",
+    "浏览器",
+    "网页",
+    "抓取",
+    "提取",
+    "检索",
+    "搜索",
+    "表单",
+    "下载",
+    "调研"
+  ],
+  "timeout_seconds": 90,
+  "actions": [
+    {
+      "name": "open_and_extract",
+      "description": "打开目标网页并提取结构化标题、纯净正文文本、超链接与表格。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "目标网页 URL（http/https，或工作区内 file:// 本地网页）"
+          },
+          "wait_until": {
+            "type": "string",
+            "enum": ["domcontentloaded", "load", "networkidle"],
+            "default": "domcontentloaded"
+          },
+          "extract_links": {
+            "type": "boolean",
+            "default": true
+          },
+          "extract_tables": {
+            "type": "boolean",
+            "default": true
+          },
+          "max_chars": {
+            "type": "integer",
+            "default": 25000
+          },
+          "cdp_url": {
+            "type": "string",
+            "description": "可选自定义 CDP 地址，默认 http://127.0.0.1:9222"
+          },
+          "headless": {
+            "type": "boolean",
+            "description": "使用 Playwright 启动新浏览器实例时是否无头运行",
+            "default": true
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "default": 30
+          }
+        },
+        "required": ["url"]
+      }
+    },
+    {
+      "name": "search_web_page",
+      "description": "在指定网页中按关键词或正则表达式检索匹配段落并返回上下文摘要。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "目标网页 URL"
+          },
+          "query": {
+            "type": "string",
+            "description": "要检索的关键词或正则表达式"
+          },
+          "regex": {
+            "type": "boolean",
+            "default": false
+          },
+          "context_chars": {
+            "type": "integer",
+            "description": "每个匹配项前后保留的上下文字符数",
+            "default": 180
+          },
+          "max_matches": {
+            "type": "integer",
+            "default": 20
+          },
+          "cdp_url": {
+            "type": "string"
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "default": 30
+          }
+        },
+        "required": ["url", "query"]
+      }
+    },
+    {
+      "name": "fill_form",
+      "description": "通过 CDP/Playwright 填写网页表单字段（当 submit=true 时会点击提交，属于高风险操作需人工确认；submit=false 仅填写不提交）。",
+      "risk_level": "confirm",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "包含表单的网页 URL"
+          },
+          "fields": {
+            "type": "object",
+            "description": "CSS 选择器到输入值的映射，如 {'#name': '张三', 'input[name=email]': 'a@b.com'}"
+          },
+          "submit": {
+            "type": "boolean",
+            "description": "填写完成后是否提交表单（高风险，默认 false）",
+            "default": false
+          },
+          "submit_selector": {
+            "type": "string",
+            "description": "当 submit=true 时要点击的提交按钮 CSS 选择器（省略时尝试 button[type=submit] / input[type=submit]）"
+          },
+          "cdp_url": {
+            "type": "string"
+          },
+          "headless": {
+            "type": "boolean",
+            "default": true
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "default": 30
+          }
+        },
+        "required": ["url", "fields"]
+      }
+    },
+    {
+      "name": "download_file",
+      "description": "从指定 URL 安全下载文件至 workspace/outputs/（零 C 盘临时缓存）。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "文件下载地址（http/https）"
+          },
+          "filename": {
+            "type": "string",
+            "description": "可选保存文件名（省略时自动从响应头或 URL 推断）"
+          },
+          "subdir": {
+            "type": "string",
+            "description": "可选 outputs 下的子目录名（禁止路径穿越）"
+          },
+          "overwrite": {
+            "type": "boolean",
+            "default": false
+          },
+          "cdp_url": {
+            "type": "string"
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "default": 60
+          }
+        },
+        "required": ["url"]
+      }
+    }
+  ]
+}

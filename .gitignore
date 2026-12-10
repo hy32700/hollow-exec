@@ -1,0 +1,47 @@
+# Python bytecode & test caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Isolated runtime binaries, virtualenvs, and caches (strictly on E: drive, never committed)
+runtime/python-env/
+runtime/cache/
+runtime/llama-cpp/
+runtime/playwright/
+runtime/codebuddy-cli/
+runtime/codebuddy-data/
+runtime/*.log
+
+# Large local GGUF models
+models/*.gguf
+models/*.bin
+models/*.safetensors
+
+# Local runtime workspace data & traces
+workspace/dropoff/*
+!workspace/dropoff/.gitkeep
+workspace/logs/*
+!workspace/logs/.gitkeep
+workspace/outputs/*
+!workspace/outputs/.gitkeep
+
+# Local machine overrides, credentials, and personal helper scripts
+plugins/mcp_bridge/servers.local.json
+plugins/workbuddy/config.json
+plugins/workbuddy/config.local.json
+scripts/login_workbuddy_cli.bat
+scripts/move_pagefile_to_f.ps1
+scripts/move_pagefile_to_f_admin.bat
+training/benchmark/results.local.json
+
+# OS / IDE clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.tmp
+*.log

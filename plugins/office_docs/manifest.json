@@ -1,0 +1,255 @@
+{
+  "brick_id": "office_docs",
+  "name": "Office 与 PDF 文档处理器",
+  "version": "1.0.0",
+  "brick_type": "tool_brick",
+  "driver_mode": "python",
+  "cost_tier": "local_zero",
+  "description": "本地零成本读写 Word (.docx)、Excel (.xlsx)、PDF (.pdf) 与 PowerPoint (.pptx) 文档，支持正文/表格/批注提取与结构化生成。",
+  "keywords": [
+    "docx",
+    "word",
+    "xlsx",
+    "excel",
+    "spreadsheet",
+    "pdf",
+    "pptx",
+    "ppt",
+    "powerpoint",
+    "document",
+    "report",
+    "文档",
+    "报告",
+    "表格",
+    "幻灯片",
+    "演示文稿",
+    "汇总"
+  ],
+  "timeout_seconds": 90,
+  "actions": [
+    {
+      "name": "read_docx",
+      "description": "读取 Word (.docx) 文件的段落、标题与表格文本。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": ".docx 文件路径（相对路径默认基于 workspace_dir）"
+          },
+          "include_tables": {
+            "type": "boolean",
+            "default": true
+          },
+          "max_chars": {
+            "type": "integer",
+            "default": 60000
+          }
+        },
+        "required": ["path"]
+      }
+    },
+    {
+      "name": "write_docx",
+      "description": "在工作区新建 Word (.docx) 文档（safe；支持 title/paragraphs/sections/markdown/tables；若文件已存在需显式传 overwrite=true）。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "输出 .docx 路径（默认在 workspace_dir 内，如 'outputs/report.docx'）"
+          },
+          "title": {
+            "type": "string",
+            "description": "可选文档主标题"
+          },
+          "paragraphs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "正文段落列表"
+          },
+          "markdown": {
+            "type": "string",
+            "description": "可选简易 Markdown 文本（自动转换为标题、列表和段落）"
+          },
+          "sections": {
+            "type": "array",
+            "description": "可选章节列表：[{heading, level, paragraphs, bullets, table}]",
+            "items": {
+              "type": "object"
+            }
+          },
+          "tables": {
+            "type": "array",
+            "description": "可选二维表格列表 [[[cell, ...], ...]]",
+            "items": {
+              "type": "array"
+            }
+          },
+          "overwrite": {
+            "type": "boolean",
+            "description": "目标文件已存在时是否允许覆盖（默认 false 防误覆写）",
+            "default": false
+          }
+        },
+        "required": ["path"]
+      }
+    },
+    {
+      "name": "read_xlsx",
+      "description": "读取 Excel (.xlsx) 工作簿中的工作表数据。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": ".xlsx 文件路径"
+          },
+          "sheet_name": {
+            "type": "string",
+            "description": "可选工作表名称（省略时读取全部工作表）"
+          },
+          "max_rows": {
+            "type": "integer",
+            "description": "每个工作表最多读取行数",
+            "default": 500
+          },
+          "data_only": {
+            "type": "boolean",
+            "description": "是否读取公式计算后的值",
+            "default": true
+          }
+        },
+        "required": ["path"]
+      }
+    },
+    {
+      "name": "write_xlsx",
+      "description": "在工作区新建 Excel (.xlsx) 表格（safe；支持多表 sheets 或单表 headers+rows；若文件已存在需传 overwrite=true）。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "输出 .xlsx 路径（如 'outputs/summary.xlsx'）"
+          },
+          "sheet_name": {
+            "type": "string",
+            "description": "单表模式的工作表名称",
+            "default": "Sheet1"
+          },
+          "headers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "单表模式的表头行"
+          },
+          "rows": {
+            "type": "array",
+            "description": "单表模式的数据行（二维数组或对象数组）",
+            "items": {}
+          },
+          "sheets": {
+            "description": "多表模式：对象 {sheet_name: [[...], ...]} 或列表 [{name, headers, rows}]"
+          },
+          "overwrite": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": ["path"]
+      }
+    },
+    {
+      "name": "read_pdf",
+      "description": "提取 PDF (.pdf) 文件的页数、元信息与逐页正文文本。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": ".pdf 文件路径"
+          },
+          "start_page": {
+            "type": "integer",
+            "description": "起始页码（从 1 开始，可选）"
+          },
+          "end_page": {
+            "type": "integer",
+            "description": "结束页码（含该页，可选）"
+          },
+          "max_chars": {
+            "type": "integer",
+            "default": 60000
+          }
+        },
+        "required": ["path"]
+      }
+    },
+    {
+      "name": "read_pptx",
+      "description": "读取 PowerPoint (.pptx) 每页幻灯片的标题、正文、表格与演讲者备注。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": ".pptx 文件路径"
+          },
+          "include_notes": {
+            "type": "boolean",
+            "default": true
+          },
+          "max_chars": {
+            "type": "integer",
+            "default": 60000
+          }
+        },
+        "required": ["path"]
+      }
+    },
+    {
+      "name": "write_pptx",
+      "description": "在工作区新建 PowerPoint (.pptx) 演示文稿（safe；支持封面 title/subtitle 及多页 slides；若文件已存在需传 overwrite=true）。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "输出 .pptx 路径（如 'outputs/slides.pptx'）"
+          },
+          "title": {
+            "type": "string",
+            "description": "可选封面主标题"
+          },
+          "subtitle": {
+            "type": "string",
+            "description": "可选封面副标题"
+          },
+          "slides": {
+            "type": "array",
+            "description": "内容页列表：[{title, bullets, body, table, notes}]",
+            "items": {
+              "type": "object"
+            }
+          },
+          "overwrite": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": ["path"]
+      }
+    }
+  ]
+}

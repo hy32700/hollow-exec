@@ -1,0 +1,79 @@
+# HollowExec Configuration
+# All runtime binaries, caches, models, and logs live on E:\local ai\hollow-exec\ (zero C: drive bloat).
+
+project:
+  name: "HollowExec"
+  version: "0.1.0"
+  root_dir: "E:\\local ai\\hollow-exec"
+
+server:
+  host: "127.0.0.1"
+  port: 8765
+  cors_origins:
+    - "http://127.0.0.1:8765"
+    - "http://localhost:8765"
+
+paths:
+  plugins_dir: "plugins"
+  prompts_dir: "prompts"
+  web_dir: "web"
+  models_dir: "models"
+  runtime_dir: "runtime"
+  workspace_dir: "workspace"
+  dropoff_dir: "workspace/dropoff"
+  logs_dir: "workspace/logs"
+  outputs_dir: "workspace/outputs"
+  benchmark_results: "training/benchmark/results.json"
+
+env_overrides:
+  PIP_CACHE_DIR: "E:\\local ai\\hollow-exec\\runtime\\cache\\pip"
+  HF_HOME: "E:\\local ai\\hollow-exec\\runtime\\cache\\hf"
+  PLAYWRIGHT_BROWSERS_PATH: "E:\\local ai\\hollow-exec\\runtime\\playwright"
+  TMP: "E:\\local ai\\hollow-exec\\runtime\\cache\\tmp"
+  TEMP: "E:\\local ai\\hollow-exec\\runtime\\cache\\tmp"
+
+llm:
+  # Supported backend modes: "llama_cpp" (portable llama-server), "ollama", "mock"
+  backend_mode: "llama_cpp"
+  base_url: "http://127.0.0.1:8080/v1"
+  api_key: "hollow-exec-local"
+  model_name: "hollow-exec-qwen3-8b"
+  temperature: 0.1
+  max_tokens: 2048
+  timeout_seconds: 90
+  # Disable Qwen3 thinking mode for direct low-latency JSON execution
+  enable_thinking: false
+  use_json_schema: true
+
+llama_cpp:
+  binary_dir: "runtime/llama-cpp"
+  executable: "llama-server.exe"
+  # 优先自动加载本机已有的 E:\AI\models\Qwen3-8B-Q4_K_M.gguf（0 字节额外占用）；
+  # 若把微调导出的轻量 LoRA 补丁 (~100MB) 放到 models\hollow-exec-qwen3-8b-lora.gguf，会自动叠加 --lora！
+  model_path: "E:\\AI\\models\\Qwen3-8B-Q4_K_M.gguf"
+  lora_path: "models/hollow-exec-qwen3-8b-lora.gguf"
+  host: "127.0.0.1"
+  port: 8080
+  # Tuned for RTX 4060 Laptop (8GB VRAM, 16GB RAM) with Qwen3-8B Q4_K_M (~5.0GB weights)
+  # 8192 context with Q8_0 KV cache fits comfortably inside 8GB VRAM (~6.3GB total)
+  ctx_size: 8192
+  n_gpu_layers: 99
+  parallel: 1
+  threads: 6
+  flash_attn: true
+  extra_args:
+    - "--cache-type-k"
+    - "q8_0"
+    - "--cache-type-v"
+    - "q8_0"
+
+executor:
+  max_retries_per_step: 2
+  max_turns_per_step: 5
+  # On-demand brick schema budget: load only the top-K relevant bricks per step to save 8GB VRAM context
+  max_bricks_per_step: 2
+  default_action_timeout_seconds: 120
+  # Policy for risk_level: "safe" -> auto-execute, "confirm" -> pause & ask user, "blocked" -> refuse & ask_cloud
+  enforce_risk_gates: true
+  # Wait timeout (seconds) for user approval before timing out a paused run (0 = wait indefinitely until cancel/approve)
+  approval_timeout_seconds: 0

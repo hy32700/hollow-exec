@@ -1,0 +1,152 @@
+{
+  "brick_id": "autocad",
+  "name": "AutoCAD 2020 无头绘图引擎",
+  "version": "1.0.0",
+  "brick_type": "tool_brick",
+  "driver_mode": "cli",
+  "cost_tier": "local_zero",
+  "description": "基于本机 AutoCAD 官方无头命令行引擎 accoreconsole.exe 的本地零成本 CAD 积木：不弹窗口后台静默绘图，支持声明式绘制圆/直线/矩形/文字、运行自定义 .scr 脚本（含 WorkBuddy 产出的脚本），以及原生 .dxf 与 .dwg 双向转换。所有临时文件严格落在 E 盘。",
+  "keywords": [
+    "autocad",
+    "cad",
+    "dwg",
+    "dxf",
+    "scr",
+    "accoreconsole",
+    "绘图",
+    "画圆",
+    "工程图",
+    "图纸",
+    "制图",
+    "零件图",
+    "转换"
+  ],
+  "timeout_seconds": 90,
+  "actions": [
+    {
+      "name": "draw_geometry",
+      "description": "使用声明式几何列表（circle/line/rectangle/text）后台静默调用 AutoCAD 绘制标准 2D 图纸，直接输出原生 .dwg 或 .dxf 文件到工作区。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "output_path": {
+            "type": "string",
+            "description": "输出图纸路径（工作区内相对路径，如 outputs/part_circle.dwg 或 outputs/part.dxf）"
+          },
+          "shapes": {
+            "type": "array",
+            "description": "几何实体列表，每项含 type (circle|line|rectangle|text) 与对应坐标参数（如 circle 含 cx, cy, r；line 含 x1, y1, x2, y2；rectangle 含 x1, y1, x2, y2；text 含 x, y, height, text）",
+            "items": {
+              "type": "object"
+            }
+          },
+          "add_centerlines": {
+            "type": "boolean",
+            "description": "是否自动为每个 circle 实体在 CENTER 图层添加十字中心线（默认 false）",
+            "default": false
+          },
+          "dwg_version": {
+            "type": "string",
+            "enum": ["2018", "2013", "2010", "2007"],
+            "description": "输出 .dwg 时的版本（默认 2018）",
+            "default": "2018"
+          },
+          "overwrite": {
+            "type": "boolean",
+            "description": "目标文件已存在时是否允许覆盖（默认 true）",
+            "default": true
+          }
+        },
+        "required": ["output_path", "shapes"]
+      }
+    },
+    {
+      "name": "run_script",
+      "description": "在工作区后台静默执行 AutoCAD .scr 命令脚本（支持内联 script_text 或已有 script_path，如 WorkBuddy 生成的 draw_circle.scr），可选基于 input_dwg 修改并保存至 output_path。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "script_text": {
+            "type": "string",
+            "description": "内联 AutoCAD 命令脚本文本（推荐使用 _. 前缀国际命令，与 script_path 二选一）"
+          },
+          "script_path": {
+            "type": "string",
+            "description": "已有 .scr 脚本路径（位于工作区内，与 script_text 二选一）"
+          },
+          "input_dwg": {
+            "type": "string",
+            "description": "可选的输入 .dwg/.dxf 图纸路径（不填则从空白公制图纸新建）"
+          },
+          "output_path": {
+            "type": "string",
+            "description": "可选的输出 .dwg/.dxf 路径（位于工作区内；提供时会自动追加保存命令）"
+          },
+          "dwg_version": {
+            "type": "string",
+            "enum": ["2018", "2013", "2010", "2007"],
+            "default": "2018"
+          },
+          "overwrite": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      }
+    },
+    {
+      "name": "convert_dxf_dwg",
+      "description": "使用 AutoCAD 无头引擎将工作区内的 .dxf 转为原生 .dwg，或将 .dwg 转为 .dxf（常用于把 WorkBuddy 产出的 DXF 编译为正式 DWG，或导出给 SolidWorks/CAXA）。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input_path": {
+            "type": "string",
+            "description": "源 .dxf 或 .dwg 文件路径"
+          },
+          "output_path": {
+            "type": "string",
+            "description": "目标 .dwg 或 .dxf 文件路径（位于工作区内）"
+          },
+          "dwg_version": {
+            "type": "string",
+            "enum": ["2018", "2013", "2010", "2007"],
+            "default": "2018"
+          },
+          "overwrite": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": ["input_path", "output_path"]
+      }
+    },
+    {
+      "name": "modify_external_dwg",
+      "description": "高风险：对工作区外部的现有 .dwg 图纸执行 AutoCAD 脚本并修改保存（需人工审批确认）。",
+      "risk_level": "confirm",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "target_dwg": {
+            "type": "string",
+            "description": "待修改的外部 .dwg 绝对路径"
+          },
+          "script_text": {
+            "type": "string",
+            "description": "要执行的 AutoCAD 命令脚本"
+          },
+          "backup_before_edit": {
+            "type": "boolean",
+            "description": "修改前是否自动生成 .bak 备份（默认 true）",
+            "default": true
+          }
+        },
+        "required": ["target_dwg", "script_text"]
+      }
+    }
+  ]
+}

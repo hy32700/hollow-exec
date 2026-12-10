@@ -1,0 +1,97 @@
+{
+  "brick_id": "mcp_bridge",
+  "name": "MCP 协议桥接器 (stdio)",
+  "version": "1.0.0",
+  "brick_type": "tool_brick",
+  "driver_mode": "mcp",
+  "cost_tier": "local_zero",
+  "description": "标准 Model Context Protocol (MCP) stdio JSON-RPC 2.0 桥接积木：读取 plugins/mcp_bridge/servers.json 配置，动态枚举外部 MCP Server 与其暴露的工具，并在人工确认后安全调用任意 MCP 工具。",
+  "keywords": [
+    "mcp",
+    "model context protocol",
+    "bridge",
+    "stdio",
+    "jsonrpc",
+    "server",
+    "external",
+    "plugin",
+    "桥接",
+    "协议",
+    "外部工具",
+    "扩展"
+  ],
+  "timeout_seconds": 60,
+  "actions": [
+    {
+      "name": "list_mcp_servers",
+      "description": "列出 plugins/mcp_bridge/servers.json 中配置的 MCP Server 及其命令可用性状态。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "include_disabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "config_path": {
+            "type": "string",
+            "description": "可选自定义 servers.json 路径"
+          }
+        }
+      }
+    },
+    {
+      "name": "list_mcp_tools",
+      "description": "通过 stdio JSON-RPC 2.0 握手指定 MCP Server 并获取其 tools/list 清单。",
+      "risk_level": "safe",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "server_name": {
+            "type": "string",
+            "description": "servers.json 中定义的 MCP Server 名称"
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "default": 20
+          },
+          "config_path": {
+            "type": "string"
+          }
+        },
+        "required": ["server_name"]
+      }
+    },
+    {
+      "name": "call_mcp_tool",
+      "description": "通过 stdio JSON-RPC 2.0 调用指定 MCP Server 的工具（高风险：外部 MCP 工具可能产生副作用，需人工确认）。",
+      "risk_level": "confirm",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "server_name": {
+            "type": "string",
+            "description": "servers.json 中定义的 MCP Server 名称"
+          },
+          "tool_name": {
+            "type": "string",
+            "description": "要调用的 MCP 工具名称"
+          },
+          "arguments": {
+            "type": "object",
+            "description": "传递给 MCP 工具的 JSON 参数对象",
+            "default": {}
+          },
+          "timeout_seconds": {
+            "type": "integer",
+            "default": 45
+          },
+          "config_path": {
+            "type": "string"
+          }
+        },
+        "required": ["server_name", "tool_name"]
+      }
+    }
+  ]
+}
