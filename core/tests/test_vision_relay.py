@@ -519,3 +519,71 @@ async def test_local_server_mobile_ui_and_dual_model_health(tmp_path: Path) -> N
         r_st = await client.get("/api/status", headers={"Authorization": f"Bearer {tok}"})
         assert r_st.status_code == 200
         assert r_st.json()["telemetry"]["vision_status"]["port"] == 18081
+
+# ==============================================================================
+# 6. Relay client shutdown
+# ==============================================================================
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("inflight_control", [False, True])
+async def test_relay_client_stops_with_normal_close(tmp_path: Path, inflight_control: bool) -> None:
+    from websockets.asyncio.server import serve
+
+    from core.relay_client import RelayClient
+
+    telemetry_received = asyncio.Event()
+    control_started = asyncio.Event()
+    control_finished = asyncio.Event()
+    peer_closed = asyncio.get_running_loop().create_future()
+
+    async def handler(ws) -> None:
+        telemetry = json.loads(await ws.recv())
+        assert telemetry["type"] == "telemetry"
+        telemetry_received.set()
+        if inflight_control:
+            await ws.send(json.dumps({"type": "control", "request_id": "test", "command": "wait"}))
+        await ws.wait_closed()
+        peer_closed.set_result(ws.close_code)
+
+    async def wait_for_control(command, params):
+        control_started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            control_finished.set()
+
+    async with serve(handler, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        cfg = _build_minimal_cfg(tmp_path)
+        cfg["relay"]["enabled"] = True
+        (tmp_path / "relay.local.json").write_text(
+            json.dumps({"ws_agent_url": f"ws://127.0.0.1:{port}", "agent_token": "test-agent"}),
+            encoding="utf-8",
+        )
+        relay = RelayClient(
+            config=cfg,
+            telemetry_provider=dict,
+            active_run_provider=lambda: None,
+            recent_runs_provider=list,
+            command_handler=wait_for_control,
+        )
+        relay.start()
+        try:
+            await asyncio.wait_for(telemetry_received.wait(), 5)
+            if inflight_control:
+                await asyncio.wait_for(control_started.wait(), 5)
+            assert relay.get_status()["connected"]
+        finally:
+            await relay.stop()
+
+        assert await asyncio.wait_for(peer_closed, 5) == 1000
+        assert not relay.get_status()["connected"]
+        if inflight_control:
+            assert control_finished.is_set()
+        live_workers = {
+            task.get_coro().__qualname__
+            for task in asyncio.all_tasks()
+            if not task.done()
+        }
+        assert not {"RelayClient._sender_loop", "RelayClient._receiver_loop"} & live_workers

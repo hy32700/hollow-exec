@@ -92,6 +92,8 @@ class RelayClient:
     def start(self) -> None:
         if not bool(self.relay_cfg.get("enabled", False)):
             return
+        if self._task is not None and not self._task.done():
+            return
         local_cfg = load_relay_local_config(self.config)
         if not local_cfg:
             self._last_error = "未找到本地 relay.local.json（已处于仅本地模式）"
@@ -105,21 +107,24 @@ class RelayClient:
         self._ws_url = ws_url
         self._stop_event.clear()
         self._loop = asyncio.get_running_loop()
-        if self._task is None or self._task.done():
-            self._task = asyncio.create_task(self._run_loop(ws_url, token), name="hollow-relay-client")
+        self._task = asyncio.create_task(self._run_loop(ws_url, token), name="hollow-relay-client")
 
     async def stop(self) -> None:
         self._stop_event.set()
         self._connected = False
-        if self._task is not None and not self._task.done():
-            self._task.cancel()
-            try:
-                await self._task
-            except asyncio.CancelledError:
-                pass
-            except Exception:  # noqa: BLE001
-                pass
-        self._task = None
+        self._loop = None
+        task = self._task
+        if task is None:
+            return
+        try:
+            # Let an open connection finish its normal close handshake.
+            await asyncio.wait({task}, timeout=3.0)
+        finally:
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            if self._task is task:
+                self._task = None
 
     def _enqueue_threadsafe(self, payload: dict[str, Any]) -> None:
         loop = self._loop
@@ -173,6 +178,7 @@ class RelayClient:
                 connect_kwargs: dict[str, Any] = {
                     "ping_interval": 20,
                     "ping_timeout": 20,
+                    "close_timeout": 2,
                     "max_size": 8 * 1024 * 1024,
                 }
                 # Support both websockets>=14 (additional_headers) and older (<14 extra_headers)
@@ -182,25 +188,30 @@ class RelayClient:
                     conn_ctx = websockets.connect(ws_url, extra_headers=headers, **connect_kwargs)
 
                 async with conn_ctx as ws:
+                    if self._stop_event.is_set():
+                        return
                     self._connected = True
                     self._last_error = ""
                     self._last_connected_at = _utc_now_iso()
                     backoff = float(self.relay_cfg.get("reconnect_initial_seconds", 3.0))
 
-                    # Immediately push initial telemetry
-                    await ws.send(json.dumps(self._build_telemetry_message(), ensure_ascii=False))
-
-                    sender_task = asyncio.create_task(self._sender_loop(ws, heartbeat_s))
-                    receiver_task = asyncio.create_task(self._receiver_loop(ws))
-                    done, pending = await asyncio.wait(
-                        {sender_task, receiver_task},
-                        return_when=asyncio.FIRST_COMPLETED,
-                    )
-                    for t in pending:
-                        t.cancel()
-                    for t in done:
-                        if not t.cancelled() and t.exception():
-                            raise t.exception()  # type: ignore[misc]
+                    tasks = {
+                        asyncio.create_task(self._sender_loop(ws, heartbeat_s)),
+                        asyncio.create_task(self._receiver_loop(ws)),
+                        asyncio.create_task(self._stop_event.wait()),
+                    }
+                    try:
+                        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                        if self._stop_event.is_set():
+                            await ws.close(code=1000, reason="shutdown")
+                            return
+                        for task in done:
+                            task.result()
+                    finally:
+                        for task in tasks:
+                            if not task.done():
+                                task.cancel()
+                        await asyncio.gather(*tasks, return_exceptions=True)
             except asyncio.CancelledError:
                 break
             except Exception as exc:  # noqa: BLE001
@@ -225,6 +236,7 @@ class RelayClient:
         }
 
     async def _sender_loop(self, ws: Any, heartbeat_s: float) -> None:
+        await ws.send(json.dumps(self._build_telemetry_message(), ensure_ascii=False))
         while not self._stop_event.is_set():
             try:
                 item = await asyncio.wait_for(self._send_queue.get(), timeout=heartbeat_s)

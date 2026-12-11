@@ -10,6 +10,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -28,6 +29,12 @@ from core.app_policy import (  # noqa: E402
     classify_app_name,
 )
 from core.config import mirror_file_to_dated_dir  # noqa: E402
+from plugins.vision_eye.shell_locator import (  # noqa: E402
+    find_shell_icon,
+    physical_coordinates,
+    shell_target,
+    shell_window_scope,
+)
 
 VALID_POPUP_TYPES = ("none", "info_notice", "error_dialog", "confirm_warning", "login_or_permission")
 VALID_POPUP_ACTIONS = ("close_safe", "confirm_user", "ask_cloud", "none")
@@ -228,9 +235,10 @@ def capture_screen(
     try:
         import mss  # type: ignore[import-not-found]
 
-        with mss.mss() as sct:
-            # monitor[1] is the primary display (monitor[0] is virtual bounding box)
-            mon = sct.monitors[1] if len(sct.monitors) > 1 else sct.monitors[0]
+        with physical_coordinates(), mss.mss() as sct:
+            displays = sct.monitors[1:]
+            mon = next((display for display in displays if display.get("is_primary")),
+                       displays[0] if displays else sct.monitors[0])
             sw = int(mon["width"])
             sh = int(mon["height"])
             mon_left = int(mon["left"])
@@ -246,6 +254,8 @@ def capture_screen(
                 "offset_y": top,
                 "crop_w": cw,
                 "crop_h": ch,
+                "screen_left": mon_left,
+                "screen_top": mon_top,
             }
     except Exception:
         # Headless fallback image for CI / non-display test environments
@@ -327,41 +337,45 @@ def annotate_and_save_frame(
     crop_w = max(1, int(meta.get("crop_w", sw)))
     crop_h = max(1, int(meta.get("crop_h", sh)))
 
-    def _full_norm_to_canvas(xn: float, yn: float) -> tuple[int, int]:
-        px = (xn / 1000.0) * sw
-        py = (yn / 1000.0) * sh
+    def _full_px_to_canvas(px: float, py: float) -> tuple[int, int]:
         rx = ((px - ox) / crop_w) * cw
         ry = ((py - oy) / crop_h) * ch
         return max(0, min(cw - 1, int(round(rx)))), max(0, min(ch - 1, int(round(ry))))
 
+    def _full_norm_to_canvas(xn: float, yn: float) -> tuple[int, int]:
+        return _full_px_to_canvas((xn / 1000.0) * sw, (yn / 1000.0) * sh)
+
     # Subtle top status bar banner
-    if banner_text:
+    if banner_text and not any("bbox_frame_px" in ann for ann in annotations):
         draw.rectangle([0, 0, cw, 28], fill=(15, 23, 42))
         draw.text((10, 6), banner_text[:110], fill=(226, 232, 240), font=small_font)
 
     for ann in annotations:
-        bbox = ann.get("bbox_norm")
-        center = ann.get("center_norm")
+        exact = "bbox_frame_px" in ann
+        bbox = ann.get("bbox_frame_px" if exact else "bbox_norm")
+        center = ann.get("center_frame_px" if exact else "center_norm")
+        to_canvas = _full_px_to_canvas if exact else _full_norm_to_canvas
         label = str(ann.get("label") or "")
         conf = ann.get("confidence")
         policy_status = str(ann.get("policy_status") or "allowed_tool")
         is_blocked = policy_status == "blocked"
-        box_color = (220, 38, 38) if is_blocked else (239, 68, 68)  # crimson / bright red
+        box_color = (34, 197, 94) if exact and not is_blocked else (220, 38, 38) if is_blocked else (239, 68, 68)
         cross_color = (220, 38, 38) if is_blocked else (34, 197, 94)  # red if blocked else vivid green
 
         tx, ty = 12, 34
         if isinstance(bbox, (list, tuple)) and len(bbox) == 4 and any(int(v) > 0 for v in bbox):
-            x1, y1 = _full_norm_to_canvas(float(bbox[0]), float(bbox[1]))
-            x2, y2 = _full_norm_to_canvas(float(bbox[2]), float(bbox[3]))
+            x1, y1 = to_canvas(float(bbox[0]), float(bbox[1]))
+            x2, y2 = to_canvas(float(bbox[2]), float(bbox[3]))
             if x2 <= x1:
                 x2 = min(cw - 1, x1 + 20)
             if y2 <= y1:
                 y2 = min(ch - 1, y1 + 20)
             draw.rectangle([x1, y1, x2, y2], outline=box_color, width=3)
-            tx, ty = x1, max(30, y1 - 22)
+            tx = x1
+            ty = (y1 - 22 if y1 >= 22 else y2 + 4) if exact else max(30, y1 - 22)
 
         if isinstance(center, (list, tuple)) and len(center) == 2 and (int(center[0]) > 0 or int(center[1]) > 0):
-            cx, cy = _full_norm_to_canvas(float(center[0]), float(center[1]))
+            cx, cy = to_canvas(float(center[0]), float(center[1]))
             r = 12
             draw.line([(cx - r, cy), (cx + r, cy)], fill=cross_color, width=2)
             draw.line([(cx, cy - r), (cx, cy + r)], fill=cross_color, width=2)
@@ -380,7 +394,7 @@ def annotate_and_save_frame(
             except (TypeError, ValueError):
                 pass
         tag = " ".join(tag_parts).strip()
-        if tag:
+        if tag and (not exact or ty + 20 < ch):
             tw = min(cw - 10, max(60, len(tag) * 10 + 14))
             x_end = min(cw - 2, tx + tw)
             y_end = min(ch - 2, ty + 20)
@@ -762,6 +776,18 @@ def _policy_blocked_result(pol_reason: str, matched_app: Optional[str]) -> dict[
     )
 
 
+def _shell_bounds_in_frame(bounds: tuple[int, int, int, int], meta: dict[str, int]) -> tuple[int, int, int, int] | None:
+    if "screen_left" not in meta or "screen_top" not in meta:
+        return None
+    left, top, right, bottom = bounds
+    x0, y0 = meta["screen_left"], meta["screen_top"]
+    x1, y1, x2, y2 = left - x0, top - y0, right - x0, bottom - y0
+    ox, oy = meta["offset_x"], meta["offset_y"]
+    if ox <= x1 < x2 <= ox + meta["crop_w"] and oy <= y1 < y2 <= oy + meta["crop_h"]:
+        return x1, y1, x2, y2
+    return None
+
+
 def execute(action: str, params: dict[str, Any] | None = None, context: dict[str, Any] | None = None) -> dict[str, Any]:
     params = params or {}
     ctx = context or {}
@@ -770,10 +796,19 @@ def execute(action: str, params: dict[str, Any] | None = None, context: dict[str
     if action not in ("scan_screen", "locate_target", "read_region_text", "diagnose_popup", "verify_state"):
         return _result(False, error=f"vision_eye 不支持的动作: {action}")
 
-    # Hard App Policy enforcement BEFORE taking action
     pol = check_action_policy("vision_eye", action, params, config=cfg)
     if not pol.allowed:
         return _policy_blocked_result(pol.reason, pol.matched_app)
+    if action == "locate_target" and isinstance(params.get("target_description"), str):
+        text = params["target_description"]
+        normalized = " ".join(unicodedata.normalize("NFKC", text).split())
+        label, _ = shell_target(text)
+        for candidate in dict.fromkeys((normalized, label)):
+            if candidate and candidate != text:
+                normalized_params = {**params, "target_description": candidate}
+                pol = check_action_policy("vision_eye", action, normalized_params, config=cfg)
+                if not pol.allowed:
+                    return _policy_blocked_result(pol.reason, pol.matched_app)
 
     if action == "locate_target" and not str(params.get("target_description") or "").strip():
         return _result(False, error="缺少必需参数: target_description")
@@ -781,12 +816,29 @@ def execute(action: str, params: dict[str, Any] | None = None, context: dict[str
         return _result(False, error="缺少必需参数: expected_state")
 
     t0 = time.perf_counter()
+    shell_icon = None
+    window_title = params.get("window_title")
+    shell_window = not window_title or shell_window_scope(window_title) is not None
+    if (action == "locate_target" and shell_window and not params.get("dry_run")
+            and not ctx.get("vision_dry_mode") and ctx.get("vision_test_image") is None
+            and ctx.get("vision_mock_response") is None):
+        shell_icon = find_shell_icon(params, ctx)
     img, meta = capture_screen(region=params.get("region"), context=ctx)
+    screen_bounds = _shell_bounds_in_frame(shell_icon[2], meta) if shell_icon else None
+    if screen_bounds is not None and shell_icon != find_shell_icon(params, ctx):
+        screen_bounds = None
     sw, sh = meta["screen_w"], meta["screen_h"]
     ox, oy, cw, ch = meta["offset_x"], meta["offset_y"], meta["crop_w"], meta["crop_h"]
 
     try:
-        raw, driver_used, ram_warning = _call_vision_vlm(action, params, img, ctx)
+        if screen_bounds is not None:
+            driver_used, label, _ = shell_icon
+            raw = {"found": True, "target": label, "confidence": 1.0,
+                   "element_type": "icon" if driver_used == "win32_desktop_icon" else "button",
+                   "reason": "Windows shell reported the icon bounds."}
+            ram_warning = None
+        else:
+            raw, driver_used, ram_warning = _call_vision_vlm(action, params, img, ctx)
     except Exception as exc:  # noqa: BLE001
         # Still save raw diagnostic screenshot so phone can see what happened
         frame = annotate_and_save_frame(
@@ -877,7 +929,14 @@ def execute(action: str, params: dict[str, Any] | None = None, context: dict[str
         bbox_full = [0, 0, 0, 0]
         c_norm = [0, 0]
         c_px = [0, 0]
-        if found:
+        if screen_bounds is not None:
+            x1, y1, x2, y2 = screen_bounds
+            cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
+            bbox_full = [clamp_norm(x1 * 1000 / sw), clamp_norm(y1 * 1000 / sh),
+                         clamp_norm(x2 * 1000 / sw), clamp_norm(y2 * 1000 / sh)]
+            c_norm = [clamp_norm(cx * 1000 / sw), clamp_norm(cy * 1000 / sh)]
+            c_px = [cx + meta["screen_left"], cy + meta["screen_top"]]
+        elif found:
             if isinstance(raw.get("bbox_norm"), (list, tuple)) and len(raw["bbox_norm"]) == 4:
                 bbox_full, c_norm, c_px = bbox_norm_to_fullscreen_and_px(
                     raw["bbox_norm"],
@@ -913,6 +972,8 @@ def execute(action: str, params: dict[str, Any] | None = None, context: dict[str
                     "policy_status": target_pol.status,
                 }
             )
+        if screen_bounds is not None:
+            annotations[-1].update(bbox_frame_px=screen_bounds, center_frame_px=[cx, cy])
         banner = (
             f"locate_target: {target_label} -> px={c_px} ({conf:.2f}) | {latency_ms}ms"
             if found
@@ -934,6 +995,8 @@ def execute(action: str, params: dict[str, Any] | None = None, context: dict[str
             "annotated_image_path": frame["path"],
             "latency_ms": latency_ms,
         }
+        if screen_bounds is not None:
+            output["bbox_px"] = list(shell_icon[2])
 
     elif action == "read_region_text":
         raw_blocks = raw.get("text_blocks") if isinstance(raw.get("text_blocks"), list) else []
